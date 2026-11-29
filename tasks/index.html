@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-renH3yx16zZw61jZXMqguOYfSA22wDf7vJWP4/qEQV0='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-6z3d6MIJMMBB0WGL0hfWz+mVA+8RNYTFleeIg9tik4k='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4836,15 +4836,27 @@ function makeActions(commit, user, toast){
         advance(d,r,"grn",`GRN ${id} · goods received in ${store.split(" ")[0]}`,note);
       }); toast(`${id} created · stock updated`,"ok");
     },
-    issueToDept(reqId,{vehicle,driver,note,receiverId}){
+    /* handover (optional): the items split between several people, [{i:item index, uid?, name?, qty}]. The main receiver still
+       accepts and signs for the whole GIN in the portal (033); the others sign on the printed GIN. */
+    issueToDept(reqId,{vehicle,driver,note,receiverId,handover}){
       let id,gp,rcv; commit(d=>{ const r=d.requests.find(r=>r.id===reqId); rcv=d.users.find(u=>u.id===receiverId)||{id:r.requesterId,name:r.requester}; r.receiverId=rcv.id; r.receiver=rcv.name; id=nextNumber(d,`AKF-GIN-${YEAR}-`); gp=nextNumber(d,`AKF-GP-${YEAR}-${MONTH()}-`);
+        const who=h=>{ const u=h.uid&&d.users.find(x=>x.id===h.uid); return u?{uid:u.id,name:u.name,desig:u.designation||""}:{uid:"",name:String(h.name||"").trim().slice(0,120),desig:""}; };
+        const hand=Array.isArray(handover)&&handover.length?handover.filter(h=>r.items[h.i]&&Number(h.qty)>0).map(h=>({...who(h),i:h.i,item:r.items[h.i].name,qty:Number(h.qty),uom:r.items[h.i].uom})):null;
         let amount=0; const lines=[];
-        r.items.forEach(it=>{ let s=d.stock.find(s=>s.id===it.itemId)||d.stock.find(s=>s.name.toLowerCase()===it.name.toLowerCase());
-          if(s){ s.qty=Math.max(0,s.qty-it.qty); d.ledger.unshift({id:uid(),at:nowISO(),itemId:s.id,type:"out",qty:it.qty,ref:id,note:`Issued to ${r.dept}`}); }
+        r.items.forEach((it,i)=>{ let s=d.stock.find(s=>s.id===it.itemId)||d.stock.find(s=>s.name.toLowerCase()===it.name.toLowerCase());
+          if(s){ s.qty=Math.max(0,s.qty-it.qty);
+            const mine=hand?hand.filter(h=>h.i===i):[];   // one stock movement per person, so the ledger shows who got how many
+            if(mine.length) mine.forEach(h=>d.ledger.unshift({id:uid(),at:nowISO(),itemId:s.id,type:"out",qty:h.qty,ref:id,note:`Issued to ${h.name} · ${r.dept}`}));
+            else d.ledger.unshift({id:uid(),at:nowISO(),itemId:s.id,type:"out",qty:it.qty,ref:id,note:`Issued to ${r.dept}`}); }
           amount+=it.qty*it.price; lines.push({item:it.name,qty:it.qty,uom:it.uom,price:it.price}); });
-        d.docs.unshift({id,type:"GIN",title:"Goods Issuance Note",at:nowISO(),by:user.name,byId:user.id,amount,ref:r.id,store:STORES[0],lines,gatePass:gp,vehicle,driver,to:`${rcv.name}${rcv.designation?" · "+rcv.designation:""} · ${r.dept}`,receiverId:rcv.id,note});
-        (d.assets||[]).filter(a=>a.requestId===r.id&&a.status==="In store").forEach(a=>{ a.status="Issued"; a.custodian=`${r.dept} · ${rcv.name}`; a.location=r.dept; a.issuedAt=nowISO(); a.gdn=id; });
-        r.links.issue=id; advance(d,r,"issued",`Issued to ${rcv.name} via GIN ${id} · Gate pass ${gp} · waiting for acceptance`,note);
+        if(hand) r.handover=hand.map(({i,...h})=>h);
+        d.docs.unshift({id,type:"GIN",title:"Goods Issuance Note",at:nowISO(),by:user.name,byId:user.id,amount,ref:r.id,store:STORES[0],lines,gatePass:gp,vehicle,driver,to:`${rcv.name}${rcv.designation?" · "+rcv.designation:""} · ${r.dept}`,receiverId:rcv.id,note,...(hand?{handover:r.handover}:{})});
+        // each asset tag goes to the person who received that item (in the order of the hand-over list)
+        const left=hand?hand.map(h=>({...h})):null;
+        (d.assets||[]).filter(a=>a.requestId===r.id&&a.status==="In store").forEach(a=>{ const h=left&&left.find(x=>x.qty>0&&x.item.toLowerCase()===String(a.name||"").toLowerCase()); if(h) h.qty--;
+          a.status="Issued"; a.custodian=`${r.dept} · ${h?h.name:rcv.name}`; a.location=r.dept; a.issuedAt=nowISO(); a.gdn=id; });
+        const others=hand?[...new Set(hand.map(h=>h.name))].filter(n=>n!==rcv.name):[];
+        r.links.issue=id; advance(d,r,"issued",`Issued to ${rcv.name}${others.length?` and ${others.length} more (${others.join(", ")})`:""} via GIN ${id} · Gate pass ${gp} · waiting for acceptance`,note);
       }); toast(`GIN ${id} sent to ${rcv.name} to accept and sign`,"ok");
     },
     /* Purchased goods that should be kept: a GIN to store is recorded, stock stays in the store, request completes. */
@@ -5187,7 +5199,7 @@ function RequestModal({req,state,user,A,onClose,openDoc,readOnly}){
     if(k==="committee") actionBlock=cm.length&&rfq?html`<${Act} ...${actProps}><${CommitteeBoard} rfq=${rfq} state=${state} A=${A} req=${req} user=${user} members=${cm} onDone=${onClose}/><//>`:can?html`<${Act} ...${actProps}><${CommitteePanel} rfq=${rfq} state=${state} A=${A} req=${req} user=${user} onDone=${onClose}/><//>`:null;
     if(k==="po") actionBlock=html`<${Act} ...${actProps}><${QuotesPanel} rfq=${rfq} state=${state} A=${A} req=${req} onIssued=${onClose}/><//>`;
     if(k==="grn") actionBlock=html`<${Act} ...${actProps}>${mode==="grn"?html`<${GrnForm} req=${req} po=${po} onCancel=${()=>setMode(null)} onSave=${p=>{A.receiveGRN(req.id,p);onClose();}}/>`:html`<p class="sm muted" style="margin:0">${po?`${po.id} issued to ${vendorName(po.vendorId)} · delivery by ${fmtD(po.deliveryBy)}`:"Waiting for goods from vendor"}.</p><button class="btn btn-primary" onClick=${()=>setMode("grn")}><${Icon} name="box"/>Receive goods (create GRN)</button>`}<//>`;
-    if(k==="issued") actionBlock=html`<${Act} ...${actProps}>${mode==="issue"?html`<${IssueForm} users=${state.users} defaultId=${req.requesterId} onCancel=${()=>setMode(null)} onSave=${p=>{A.issueToDept(req.id,p);onClose();}}/>`
+    if(k==="issued") actionBlock=html`<${Act} ...${actProps}>${mode==="issue"?html`<${IssueForm} users=${state.users} defaultId=${req.requesterId} items=${req.items} onCancel=${()=>setMode(null)} onSave=${p=>{A.issueToDept(req.id,p);onClose();}}/>`
       :mode==="place"?html`<${PlaceForm} onCancel=${()=>setMode(null)} onSave=${p=>{A.placeInStore(req.id,p);onClose();}}/>`
       :html`<p class="sm muted" style="margin:0">Issue the items with a Goods Issuance Note (GIN) to the employee who receives them (requested by ${req.requester}, ${req.dept}). Stock is deducted and a gate pass generated; the GIN is final once that employee accepts and signs.${req.type==="procurement"?" If the items are to be kept, issue them into the store instead.":""}</p><div class="row wrap"><button class="btn btn-primary" onClick=${()=>setMode("issue")}><${Icon} name="truck"/>Issue items (GIN)</button>${req.type==="procurement"&&html`<button class="btn btn-ghost" onClick=${()=>setMode("place")}><${Icon} name="box"/>Issue & place in store</button>`}</div>`}<//>`;
     if(k==="closed"){ const signed=!!sigOf(state.users.find(u=>u.id===user.id));
@@ -5471,10 +5483,28 @@ function GrnForm({req,po,onCancel,onSave}){
 }
 /* any active employee (never the Super Admin): who receives issued goods, or confirms a beneficiary distribution */
 const PersonPick=({users,value,onChange,other})=>html`<select class="select" value=${value} onChange=${e=>onChange(e.target.value)}><option value="">Select employee…</option>${other&&html`<option value="other">Other (not an employee) — type the name</option>`}${users.filter(u=>u.active!==false&&!u.erased&&tPick(u)&&isOrig(u)).sort((a,b)=>String(a.name).localeCompare(b.name)).map(u=>html`<option value=${u.id}>${u.name}${u.designation?" · "+u.designation:""}${u.dept?" · "+u.dept:""}</option>`)}</select>`;
-function IssueForm({users,defaultId,onCancel,onSave}){
+/* a hand-over list is right when, for every item, the people together get exactly the issued quantity */
+function handoverOk(items,rows){ return rows.every(h=>h.qty>0&&Number.isInteger(h.qty)&&(h.uid||String(h.name||"").trim().length>=3))&&items.every((it,i)=>rows.filter(h=>h.i===i).reduce((t,h)=>t+h.qty,0)===Number(it.qty)); }
+console.assert(handoverOk([{qty:5}],[{i:0,uid:"a",qty:3},{i:0,name:"Ali Raza",qty:2}])&&!handoverOk([{qty:5}],[{i:0,uid:"a",qty:4}])&&!handoverOk([{qty:5}],[{i:0,uid:"a",qty:5},{i:0,name:"x",qty:0}])&&!handoverOk([{qty:2},{qty:1}],[{i:0,uid:"a",qty:2}]),"handoverOk: every item fully handed over, every row a person and a whole number");
+function IssueForm({users,defaultId,items,onCancel,onSave}){
   const [vehicle,setVehicle]=useState(""); const [driver,setDriver]=useState(""); const [note,setNote]=useState(""); const [rcv,setRcv]=useState(defaultId||"");
-  return html`<div class="stack"><${Field} label="Issued to (receives the items, accepts and signs in the portal)"><${PersonPick} users=${users} value=${rcv} onChange=${setRcv}/><//><div class="grid3"><${Field} label="Vehicle no. (gate pass)"><input class="input" placeholder="LEA-123" value=${vehicle} onInput=${e=>setVehicle(e.target.value)}/><//><${Field} label="Driver / carrier"><input class="input" placeholder="Name" value=${driver} onInput=${e=>setDriver(e.target.value)}/><//><${Field} label="Note"><input class="input" placeholder="Handed to…" value=${note} onInput=${e=>setNote(e.target.value)}/><//></div>
-    <div class="row"><button class="btn btn-ghost" onClick=${onCancel}>Back</button><span class="grow"/><button class="btn btn-primary" disabled=${!rcv} onClick=${()=>onSave({vehicle:vehicle||"Hand carry",driver:driver||"—",note,receiverId:rcv})}><${Icon} name="truck"/>Issue & send for acceptance</button></div></div>`;
+  /* several people (optional): each row = one person and how many of one item they received */
+  const list=items||[]; const [many,setMany]=useState(false); const [rows,setRows]=useState([]);
+  const startMany=()=>{ setRows(list.map((it,i)=>({i,uid:rcv,name:"",other:false,qty:Number(it.qty)||0}))); setMany(true); };
+  const setRow=(k,patch)=>setRows(r=>r.map((x,j)=>j===k?{...x,...patch}:x));
+  const ok=!!rcv&&(!many||handoverOk(list,rows.map(r=>({...r,uid:r.other?"":r.uid}))));
+  const why=!rcv?"Choose who receives the items first":many&&!ok?"Each item must be handed over in full: give every row a person and a quantity, and make the quantities add up":"";
+  return html`<div class="stack"><${Field} label=${many?"Main receiver (accepts and signs for the whole GIN in the portal)":"Issued to (receives the items, accepts and signs in the portal)"}><${PersonPick} users=${users} value=${rcv} onChange=${setRcv}/><//>
+    ${!many&&list.length>0&&html`<div><button type="button" class="btn btn-ghost btn-sm" onClick=${startMany}><${Icon} name="plus"/>Issue to more than one person</button></div>`}
+    ${many&&html`<div class="stack" style="gap:10px"><div class="sm muted">Who received how many. Every item must add up to the issued quantity. The main receiver accepts in the portal; everyone signs on the printed GIN.</div>
+      ${list.map((it,i)=>{ const mine=rows.map((r,k)=>({...r,k})).filter(r=>r.i===i), got=mine.reduce((t,r)=>t+(Number(r.qty)||0),0), want=Number(it.qty)||0;
+        return html`<div class="card" style="padding:12px"><div class="row between wrap"><b>${it.name}</b><span class=${"sm "+(got===want?"muted":"")} style=${got===want?"":"color:var(--bad)"}>${got} of ${want} ${it.uom||""} handed over</span></div>
+          ${mine.map(r=>html`<div class="row wrap" style="gap:8px;margin-top:8px;align-items:flex-start"><div class="grow" style="min-width:200px"><${PersonPick} users=${users} value=${r.other?"other":r.uid} onChange=${v=>setRow(r.k,v==="other"?{other:true,uid:""}:{other:false,uid:v,name:""})} other/>${r.other&&html`<input class="input" style="margin-top:6px" maxlength="120" placeholder="Full name of the person" value=${r.name} onInput=${e=>setRow(r.k,{name:e.target.value})}/>`}</div>
+            <input class="input" type="number" min="1" step="1" style="width:96px" aria-label=${"Quantity of "+it.name} value=${r.qty} onInput=${e=>setRow(r.k,{qty:Number(e.target.value)})}/>
+            <button type="button" class="iconbtn" aria-label="Remove this person" disabled=${mine.length<=1} title=${mine.length<=1?"An item needs at least one person":""} onClick=${()=>setRows(x=>x.filter((_,j)=>j!==r.k))}><${Icon} name="trash"/></button></div>`)}
+          <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" onClick=${()=>setRows(x=>[...x,{i,uid:"",name:"",other:false,qty:Math.max(0,want-got)}])}><${Icon} name="plus"/>Add person</button></div>`; })}
+      <div><button type="button" class="btn btn-ghost btn-sm" onClick=${()=>{setMany(false);setRows([]);}}>Issue everything to one person</button></div></div>`}<div class="grid3"><${Field} label="Vehicle no. (gate pass)"><input class="input" placeholder="LEA-123" value=${vehicle} onInput=${e=>setVehicle(e.target.value)}/><//><${Field} label="Driver / carrier"><input class="input" placeholder="Name" value=${driver} onInput=${e=>setDriver(e.target.value)}/><//><${Field} label="Note"><input class="input" placeholder="Handed to…" value=${note} onInput=${e=>setNote(e.target.value)}/><//></div>
+    <div class="row"><button class="btn btn-ghost" onClick=${onCancel}>Back</button><span class="grow"/>${why&&html`<span class="sm muted">${why}</span>`}<button class="btn btn-primary" disabled=${!ok} title=${why} onClick=${()=>onSave({vehicle:vehicle||"Hand carry",driver:driver||"—",note,receiverId:rcv,handover:many?rows.map(r=>({i:r.i,uid:r.other?"":r.uid,name:r.other?r.name.trim():"",qty:Number(r.qty)})):null})}><${Icon} name="truck"/>Issue & send for acceptance</button></div></div>`;
 }
 
 /* ---------- Printable document (GRN / GDN / PO / RFQ / movement) ---------- */
@@ -5514,6 +5544,7 @@ function DocModal({id,state,user,A,onClose,openReq}){
       ${doc.beneficiary&&html`<div class="kv"><dt>Beneficiary</dt><dd>${doc.beneficiary.name} s/o·d/o ${doc.beneficiary.father}</dd><dt>CNIC</dt><dd class="num">${doc.beneficiary.cnic}</dd><dt>Phone</dt><dd>${doc.beneficiary.phone||"—"}</dd><dt>Village</dt><dd>${doc.beneficiary.village}</dd><dt>Family size</dt><dd>${doc.beneficiary.family}</dd><dt>Purpose</dt><dd>${doc.beneficiary.purpose}</dd></div>`}
       <div class="kv">${RECEIPT_TYPES[doc.type]&&html`<dt>Receipt type</dt><dd><b>${RECEIPT_TYPES[doc.type]}</b></dd>`}${doc.from&&html`<dt>${doc.type==="GDN-D"?"Donor":"Supplier"}</dt><dd>${doc.from}</dd>`}<dt>${doc.approval?"Approval reference":"Reference"}</dt><dd>${req?html`<button class="btn btn-soft btn-sm id" onClick=${()=>openReq(doc.ref)}>${doc.ref}</button>`:doc.ref||"—"}</dd>${doc.to&&html`<dt>Issued to</dt><dd>${doc.to}</dd>`}${doc.purpose&&html`<dt>Purpose</dt><dd>${doc.purpose}</dd>`}${doc.gatePass&&html`<dt>Gate pass</dt><dd class="id">${doc.gatePass} · Vehicle ${doc.vehicle} · Driver ${doc.driver}</dd>`}<dt>Prepared by</dt><dd>${doc.by} · Store Officer</dd>${doc.note&&html`<dt>Note</dt><dd>${doc.note}</dd>`}</div>
       <div class="tbl-wrap"><table class="tbl" style="min-width:420px"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead><tbody>${doc.lines.map(l=>html`<tr><td>${l.item}${l.condition?html`<div class="xs faint">Condition: ${l.condition}</div>`:""}${l.batch?html`<div class="xs faint">Batch ${l.batch}${l.expiry?" · exp "+l.expiry:""}</div>`:""}</td><td class="r num">${l.qty} ${l.uom}</td><td class="r num">${fmt(l.price)}</td><td class="r num bold">${fmt(l.qty*l.price)}</td></tr>`)}<tr><td colspan="3" class="r bold">Total</td><td class="r num bold">${pkr(doc.amount)}</td></tr></tbody></table></div>
+      ${Array.isArray(doc.handover)&&doc.handover.length>0&&html`<div><b class="sm">Handed over to</b><div class="tbl-wrap" style="margin-top:6px"><table class="tbl" style="min-width:420px"><thead><tr><th>Person</th><th>Item</th><th class="r">Qty</th><th>Signature</th></tr></thead><tbody>${doc.handover.map(h=>html`<tr><td>${h.name}${h.desig?html`<div class="xs faint">${h.desig}</div>`:""}</td><td>${h.item}</td><td class="r num">${h.qty} ${h.uom||""}</td><td style="min-width:140px;border-bottom:1px solid var(--line)"></td></tr>`)}</tbody></table></div></div>`}
       ${user&&doc.repId&&doc.repId===user.id&&!doc.accepted&&html`<div class="actions no-print"><h4>Your action · ${doc.type==="BEN"?"confirm the beneficiary received these items":"check the items, then accept: your signature goes on the GIN and it becomes final"}</h4>${sigOf(state.users.find(u=>u.id===user.id))?"":html`<div class="notice notice-info"><${Icon} name="pen"/><span>Add your signature first (sidebar or your name at the top), then confirm.</span></div>`}<div class="row wrap"><button class="btn btn-ok" disabled=${!sigOf(state.users.find(u=>u.id===user.id))} onClick=${()=>{A.confirmBen(doc.id);onClose();}}><${Icon} name="check"/>${doc.type==="BEN"?"Confirm & sign":"Accept & sign"}</button></div></div>`}
       <div class="split" style="align-items:center"><div class="signs">
         ${sign(doc.byId?{uid:doc.byId,by:doc.by,at:doc.at}:{by:doc.by,at:doc.at},"Prepared by","store_officer")}
@@ -8654,7 +8685,7 @@ function VendorQuote({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-11-28 tasks";
+const BUILD="2026-11-29 tasks";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));
