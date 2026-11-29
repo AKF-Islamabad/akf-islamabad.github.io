@@ -175,3 +175,4 @@
 .jz-section{margin:6px 0 -4px;font:800 15px var(--jz-font);color:var(--jz-ink)}
 @media (max-width:1000px){.jz-grid2{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:820px){.jz-kpis{grid-template-columns:1fr}.jz-amt{display:none}.jz-impact{gap:16px}.jz-impact-lead{flex-basis:100%}.jz-stat{flex:1}.jz-stat b{font-size:var(--jz-fs-title, 24px)}}
+

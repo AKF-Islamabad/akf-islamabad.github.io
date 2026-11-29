@@ -1,7 +1,10 @@
 /* Small motion for the whole ERP (asked 2026-11-28). Loaded on every page by akf-desk.js. Three touches, no library:
-   1. BUTTON MORPH   a button that the page switches off right after its click (= it is saving) shrinks to a circle with a
-                     spinner for as long as the real save takes, then opens again. A green tick shows only when the page
+   1. BUTTON LOADING a button that the page switches off right after its click (= it is saving) shows a spinner INSIDE
+                     the same button for as long as the real save takes. Its width does not change, so nothing on the page
+                     jumps. A second click within 0.6s on a main button is ignored. A green tick shows only when the page
                      says the save worked: AKF_MOTION.done(button). Nothing is guessed, so a failed save never shows a tick.
+   4. WHY DISABLED   pointing at or tapping a switched-off button shows a small note with the reason (its title or
+                     data-why), or a general one when the page gives none.
    2. LIST CASCADE   when a screen is opened, the first 10 rows of its table or list come in one after another (70ms apart).
                      Later refreshes of the same screen (typing in a search box, live updates) do not replay it.
    3. BELL           the notification bell in the top strip swings and its count pops when the count goes up.
@@ -14,8 +17,9 @@
 
   const st = document.createElement("style"); st.id = "akf-motion-css";
   st.textContent = ":root{--jz-dur-morph:270ms;--jz-dur-row:300ms;--jz-dur-stagger:70ms;--jz-dur-bell:760ms}"
-    + ".jz-morph{transition:width var(--jz-dur-morph) cubic-bezier(.2,.8,.2,1),border-radius var(--jz-dur-morph),padding var(--jz-dur-morph);overflow:hidden;position:relative}"
-    + ".jz-busy{width:var(--jz-busy-w,40px)!important;min-width:0!important;padding-left:0!important;padding-right:0!important;border-radius:999px!important;color:transparent!important;pointer-events:none}"
+    + ".jz-morph{position:relative}"
+    + ".jz-busy{color:transparent!important;pointer-events:none}"
+    + ".jz-why{position:fixed;z-index:2147483600;max-width:260px;padding:6px 10px;border-radius:8px;background:var(--jz-ink,#0F1B2D);color:var(--jz-card,#fff);font:500 12px/1.4 Manrope,system-ui,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.25);pointer-events:none}"
     + ".jz-busy>*{opacity:0}"
     // a neutral two-tone ring: reads on a filled button and on an outline one
     + ".jz-busy:not(.jz-done)::after{content:'';position:absolute;inset:0;margin:auto;width:18px;height:18px;border-radius:50%;border:2px solid rgba(140,150,165,.5);border-top-color:#fff;animation:jz-spin .7s linear infinite}"
@@ -28,22 +32,26 @@
     + "@keyframes jz-swing{0%{transform:rotate(0)}18%{transform:rotate(24deg)}38%{transform:rotate(-18deg)}58%{transform:rotate(12deg)}78%{transform:rotate(-6deg)}100%{transform:rotate(0)}}"
     + ".jz-pop{animation:jz-pop .32s cubic-bezier(.2,.8,.3,1.4) both}"
     + "@keyframes jz-pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}"
-    + "@media (prefers-reduced-motion:reduce){.jz-morph{transition:none}.jz-row-in,.jz-swing,.jz-pop{animation:none}}";
+    + "@media (prefers-reduced-motion:reduce){.jz-row-in,.jz-swing,.jz-pop{animation:none}}";
   document.head.append(st);
 
   /* ---------- 1. button morph ---------- */
   let clicked = null, clickedAt = 0;
-  document.addEventListener("click", e => { const b = e.target && e.target.closest ? e.target.closest("button") : null; if (b) { clicked = b; clickedAt = performance.now(); } }, true);
+  const MAIN = ".btn-primary, .btn-ok, .btn-success, [type=submit]";   // the main action of a form or window
+  document.addEventListener("click", e => {
+    const b = e.target && e.target.closest ? e.target.closest("button") : null; if (!b) return;
+    // a real second click on the same main button within 0.6s is ignored (double click = one save)
+    if (e.isTrusted && b === clicked && performance.now() - clickedAt < 600 && b.matches(MAIN)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    clicked = b; clickedAt = performance.now();
+  }, true);
   function busy(b) {
     if (still() || !b || b.classList.contains("jz-morph")) return;
-    const r = b.getBoundingClientRect(); if (r.width < 56 || r.height < 24) return;   // already a small round button
-    b.style.width = r.width + "px"; b.style.setProperty("--jz-busy-w", Math.round(r.height) + "px"); b.classList.add("jz-morph");
-    void b.offsetWidth;            // the browser notes the real width first, so the next line is a morph, not a swap
-    b.classList.add("jz-busy");    // set at once (not on a later frame): a save that ends very fast can then never leave the button shut
+    const r = b.getBoundingClientRect(); if (r.width < 24 || r.height < 20) return;
+    b.style.minWidth = r.width + "px";          // the same width while loading: nothing on the page jumps
+    b.classList.add("jz-morph", "jz-busy");     // set at once: a save that ends very fast can never leave the button in its loading state
   }
   function open(b) {
-    b.classList.remove("jz-busy", "jz-done");
-    setTimeout(() => { b.classList.remove("jz-morph"); b.style.width = ""; b.style.removeProperty("--jz-busy-w"); }, 300);
+    b.classList.remove("jz-busy", "jz-done", "jz-morph"); b.style.minWidth = "";
   }
   function idle(b) {
     if (!b.classList.contains("jz-morph")) return;
@@ -74,6 +82,28 @@
     const b = badge.closest(".jz-ts-badge"); if (!b) return;
     const n = parseInt(b.textContent, 10) || 0; if (n > lastCount) ring(b.closest(".jz-ts-bell")); lastCount = n;
   }
+
+  /* ---------- 4. why is this button switched off? ---------- */
+  let tip = null, tipFor = null, tipT = 0;
+  function hideTip() { if (tip) tip.remove(); tip = null; tipFor = null; clearTimeout(tipT); }
+  function showTip(b) {
+    if (tipFor === b) return; hideTip();
+    const text = b.getAttribute("data-why") || b.title || "Fill what is still missing above to use this button.";
+    tip = document.createElement("div"); tip.className = "jz-why"; tip.setAttribute("role", "tooltip"); tip.textContent = text; document.body.append(tip); tipFor = b;
+    const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2)) + "px";
+    tip.style.top = (r.bottom + t.height + 14 > innerHeight ? r.top - t.height - 6 : r.bottom + 6) + "px";
+    tipT = setTimeout(hideTip, 4000);
+  }
+  // a switched-off button gets no events of its own, so the page asks what is under the pointer or the finger
+  function probe(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest ? el.closest("button:disabled") : null;
+    if (b && !b.classList.contains("jz-morph")) showTip(b); else if (tip) hideTip();
+  }
+  let probing = 0;
+  addEventListener("pointermove", e => { if (probing) return; probing = requestAnimationFrame(() => { probing = 0; probe(e); }); }, true);
+  addEventListener("pointerdown", probe, true);
+  addEventListener("scroll", hideTip, true);
 
   /* one watcher for all three */
   new MutationObserver(list => {

@@ -264,3 +264,14 @@ html :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible 
 .jz-skel { display: block; min-height: 16px; border-radius: 8px; background: linear-gradient(90deg, var(--jz-card-2) 25%, var(--jz-line) 37%, var(--jz-card-2) 63%); background-size: 400% 100%; animation: jz-skel 1.3s ease infinite; }
 @keyframes jz-skel { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .jz-skel { animation: none; } }
+
+/* Button rules (2026-11-28). Behaviour and hit area only: no colour is set here beyond the ERP's own variables.
+   Rule 1: on a touch screen every button has a 44px tap area, also the small ones and the icon buttons. */
+@media (pointer: coarse) {
+  html :is(.btn, .iconbtn, .icon-btn, button.icon) { min-height: 44px; min-width: 44px; }
+}
+/* Rule 5: a visible focus ring on every button, link and field when moving with Tab; reads on light and dark backgrounds */
+html :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--jz-bright, #0A74C9); outline-offset: 2px; }
+/* Rule 3: one filled button in a row of actions. Beside the main action, Reject / Delete is an outline button in its own red. */
+html :is(.row, .cell-actions, .modal-foot, .dlg-f, .bar, .actions):has(> :is(.btn-primary, .btn-ok, .btn-success)) > :is(.btn-bad, .btn-danger) {
+  background: transparent; box-shadow: none; color: var(--bad, var(--danger, var(--jz-red, #DC0505))); border-color: currentColor; }

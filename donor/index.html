@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Donor Management — one of the Alkhidmat Foundation Islamabad portals. Built by erp/tools/build-donor.js from erp/src/donor-app.html.
      Scripts allowed: this page's own (by hash, refreshed by tools/csp-hash.js on deploy), config.js, ../akf-gate.js and pinned supabase-js. Data only to Supabase. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-Oo3ji8McBrad3hlhW7LjBWJrwV4sIi5oXPktne7mRFE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dSojgdvxN9N6KDlenNyeyDiyJO33XlSKcOT3VlRDcXU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
@@ -4587,7 +4587,7 @@ function userEditRole(id) {
   openModal({ title: 'Change role', size: 'sm', body: `<form id="f-role" novalidate><p class="muted" style="margin-bottom:12px">${esc(su.name)} · ${esc(su.email)}</p>
     <div class="field"><label for="fr-name">Full name</label><input class="input" id="fr-name" name="name" maxlength="80" value="${esc(su.name)}"><div class="err" data-err="name"></div></div>
     <div class="field"><label for="fr-role">Role</label><select class="select" id="fr-role" name="role">${Object.entries(ROLES).map(([k, r]) => `<option value="${k}" ${k === su.role ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select></div></form>`,
-    foot: `<button class="btn btn-secondary" data-act="modal-close">Cancel</button><button class="btn btn-primary" type="submit" form="f-role">Save</button>` });
+    foot: `<button class="btn btn-secondary" data-act="modal-close">Cancel</button><button class="btn btn-primary" type="submit" form="f-role">Save role</button>` });
   const f = $('#f-role');
   f.addEventListener('submit', async e => {
     e.preventDefault(); clearErrs(f);
