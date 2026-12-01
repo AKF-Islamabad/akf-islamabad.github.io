@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by tools/csp-hash.js (inline scripts by hash). Fonts, the background library and images are all served from this site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-0WuBaPPKS9djr7N9MxxzYXEtr0Bw1IlSRm/e+koC7rk='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-42in/UUu7gGBsC80TSZM91cnT2ByzylLE3NUvnp2tMM='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -2101,8 +2101,9 @@ const Live = {
       : a.portal === 'tasks' && /^EV-\d+$/.test(r) ? '#task=ev:' + r : a.portal === 'tasks' && /^EN-\d+$/.test(r) ? '#task=view:engagements' : ''); },
   async loadReqs() {
     this.reqsAt = Date.now();
-    try { const [r, h] = await Promise.all([this.sb.rpc('core_my_requests'), this.sb.rpc('hub_my_requests')]); if (r.error) throw r.error;
-      this.reqs = (Array.isArray(r.data) ? r.data : []).concat(h.error || !Array.isArray(h.data) ? [] : h.data).sort((a, b) => (Date.parse(b.since) || 0) - (Date.parse(a.since) || 0)); this.reqsErr = false; }
+    const all = !!this.me?.is_super && this.reqScope !== 'mine';
+    try { const [r, h] = await Promise.all(all ? [this.sb.rpc('core_all_requests'), { data: [] }] : [this.sb.rpc('core_my_requests'), this.sb.rpc('hub_my_requests')]); if (r.error) throw r.error;
+      this.reqs = (Array.isArray(r.data) ? r.data : []).concat(h.error || !Array.isArray(h.data) ? [] : h.data).sort((a, b) => (Date.parse(b.since) || 0) - (Date.parse(a.since) || 0)); this.reqsErr = false; this.reqsAll = all; }
     catch (e) { this.reqsErr = true; }
     if (this.me && Router.parse().id === 'requests') Router.render(false);
   },
@@ -3477,8 +3478,10 @@ class RequestsView {
     if (ck && !ck.dataset.rq) { ck.dataset.rq = 1; ck.addEventListener('load', () => { if (Router.parse().id === 'requests') Router.render(false); }, { once: true }); }
   }
   html() {
-    const R = Live.reqs, f = REQ_STATES[Live.reqTab] ? Live.reqTab : 'all', n = k => (R || []).filter(a => a.state === k).length;
+    const all = !!Live.reqsAll, sup = !!Live.me?.is_super, pf = all ? (Live.reqPortal || '') : '';
+    const R0 = Live.reqs, R = R0 && pf ? R0.filter(a => a.portal === pf) : R0, f = REQ_STATES[Live.reqTab] ? Live.reqTab : 'all', n = k => (R || []).filter(a => a.state === k).length;
     const show = (R || []).filter(a => f === 'all' || a.state === f);
+    const portals = all && R0 ? [...new Set(R0.map(a => a.portal))].map(k => [k, (Live.nav().find(x => x.id === k) || {}).name || ({ procurement: 'Procurement', store: 'Store', tasks: 'Tasks & Events', fleet: 'Fleet', hr: 'HR', assistance: 'Assistance', reqhub: 'Request Hub', donor: 'Donor Management' })[k] || k]).sort((a, b) => a[1].localeCompare(b[1])) : [];
     const chart = R && R.length && window.AKF_CHARTS ? AKF_CHARTS.donut({ id: 'my-requests', center: 'requests',
       items: Object.entries(REQ_STATES).map(([k, [label, color]]) => ({ key: k, label, value: n(k), color })).filter(x => x.value) }) : '';
     const row = a => { const st = REQ_STATES[a.state] || REQ_STATES.open, p = Live.nav().find(x => x.id === a.portal), url = Live.link(a), r = Live.ref(a);
@@ -3486,14 +3489,16 @@ class RequestsView {
       return `<li class="brief-item sev-${st[2] || 1}"${st[2] ? '' : ' style="--sev:#16A34A;--sev-fg:#15803D"'}>
         <span class="bi-ic">${icon(Live.ICON[a.portal] || 'send')}</span>
         <div class="bi-body"><div class="bi-title">${esc([r, a.title].filter(Boolean).join(' · ') || 'Request')}</div>
-          <div class="bi-meta"><span class="sev-tag">${esc(st[0])}</span><span>${esc([p ? p.name : a.portal, Live.words(a.status), when].filter(Boolean).join(' · '))}</span></div></div>
+          <div class="bi-meta"><span class="sev-tag">${esc(st[0])}</span><span>${esc([p ? p.name : a.portal, all && a.by ? 'by ' + a.by + (a.dept ? ' (' + a.dept + ')' : '') : '', Live.words(a.status), when].filter(Boolean).join(' · '))}</span></div></div>
         <div class="bi-actions">${url ? `<a class="btn btn-xs ${a.state === 'back' ? 'btn-primary' : 'btn-secondary'}" href="${esc(url)}">${a.state === 'back' ? 'Correct and resubmit' : a.state === 'open' ? 'Track' : 'Open'}</a>` : ''}</div></li>`; };
-    return `<header class="admin-head"><span class="admin-ic">${icon('send')}</span><div><p class="eyebrow">Across the ERP</p><h1 id="page-h1" tabindex="-1">My requests</h1></div></header>
+    const scope = sup ? `<div class="seg live-tabs" role="tablist" aria-label="Whose requests" style="margin:0 0 12px">${[['all', 'Everyone in the ERP'], ['mine', 'Only mine']].map(([k, t]) => `<button type="button" role="tab" aria-selected="${(k === 'all') === (Live.reqScope !== 'mine')}" data-action="req-scope" data-value="${k}">${t}</button>`).join('')}</div>` : '';
+    const pick = all && portals.length > 1 ? `<div class="seg live-tabs" role="tablist" aria-label="Portal" style="margin:0 0 12px;flex-wrap:wrap">${[['', 'All portals'], ...portals].map(([k, t]) => `<button type="button" role="tab" aria-selected="${pf === k}" data-action="req-portal" data-value="${esc(k)}">${esc(t)}</button>`).join('')}</div>` : '';
+    return `<header class="admin-head"><span class="admin-ic">${icon('send')}</span><div><p class="eyebrow">Across the ERP</p><h1 id="page-h1" tabindex="-1">${all ? 'All requests' : 'My requests'}</h1></div></header>${scope}${pick}
       ${!R ? `<div class="brief-empty">${icon(Live.reqsErr ? 'alert' : 'clock')}${Live.reqsErr ? 'Your requests could not be loaded right now. Please try again in a minute.' : 'Loading your requests…'}</div>` : `
       ${chart ? `<section class="brief" aria-labelledby="rq-chart-h"><div class="brief-head"><div><h2 id="rq-chart-h">${icon('bolt')}By status</h2><p>Click a status to see only those requests.</p></div></div><div class="live-chart">${chart}</div></section>` : ''}
       <section class="brief" aria-labelledby="rq-h">
-        <div class="brief-head"><div><h2 id="rq-h">${icon('send')}Every request you sent</h2>
-          <p>${R.length ? `${plural(show.length, 'request', 'requests')}, newest movement first` : 'No requests yet. Press New request to start one.'}</p></div>
+        <div class="brief-head"><div><h2 id="rq-h">${icon('send')}${all ? 'Every request in the ERP, from every portal and every person' : 'Every request you sent'}</h2>
+          <p>${R.length ? `${plural(show.length, 'request', 'requests')}, newest movement first` : all ? 'No requests in the ERP yet.' : 'No requests yet. Press New request to start one.'}</p></div>
           <div class="seg live-tabs" role="tablist">${[['all', 'All', R.length], ...Object.entries(REQ_STATES).map(([k, [t]]) => [k, t, n(k)])].map(([k, t, c]) => `<button type="button" role="tab" aria-selected="${f === k}" data-action="req-tab" data-value="${k}">${t} (${c})</button>`).join('')}</div></div>
         ${show.length ? `<ol class="brief-list">${show.slice(0, 300).map(row).join('')}</ol>` : `<div class="brief-empty">${icon('checkCircle')}${R.length ? 'No request with this status.' : 'A request will show here as soon as you send it, from any portal.'}</div>`}
       </section>`}`;
@@ -4606,6 +4611,8 @@ const App = {
     'palette-run': el => Palette.run(+el.dataset.idx),
     'toggle-notifs': () => { if (Live.on && window.AKF_DESK && AKF_DESK.openInbox) AKF_DESK.openInbox($('#bell-btn')); else Notifs.toggle(); },
     'req-tab': el => { Live.reqTab = el.dataset.value; Router.render(false); $(`[data-action="req-tab"][data-value="${Live.reqTab}"]`)?.focus(); },
+    'req-scope': el => { Live.reqScope = el.dataset.value; Live.reqPortal = ''; Live.reqs = null; Router.render(false); Live.loadReqs(); },   // Super Admin: everyone or only mine
+    'req-portal': el => { Live.reqPortal = el.dataset.value; Router.render(false); $(`[data-action="req-portal"][data-value="${Live.reqPortal}"]`)?.focus(); },
     // Approve / Recommend on the row (HR only: the server checks the step, the signature and the rules again). Two taps, so a slip of the thumb approves nothing.
     'quick-approve': async el => {
       if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Confirm'; setTimeout(() => { if (el.isConnected && !el.disabled) { delete el.dataset.sure; el.textContent = el.dataset.word; } }, 4000); return; }
