@@ -19,7 +19,9 @@ function show(n) {
 self.addEventListener("push", (e) => {
   let n = {};
   try { n = e.data ? e.data.json() : {}; } catch (_) { n = { body: e.data ? e.data.text() : "" }; }
-  e.waitUntil(show(n));
+  // open pages refresh their bell at once (and do not ring the same item a second time)
+  e.waitUntil(show(n).then(() => self.clients.matchAll({ type: "window", includeUncontrolled: true }))
+    .then((list) => list.forEach((c) => c.postMessage({ type: "akf-push", tag: String(n.tag || "") }))));
 });
 
 // the open portal asks for a notification of a new bell item (works on phones, where pages cannot use new Notification())
@@ -30,7 +32,10 @@ self.addEventListener("notificationclick", (e) => {
   const url = new URL((e.notification.data && e.notification.data.url) || self.registration.scope, self.registration.scope).href;
   if (!url.startsWith(self.registration.scope)) return;      // only pages of this website
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-    const same = list.find((c) => c.url.split("#")[0] === url.split("#")[0]);
-    return same ? same.focus() : self.clients.openWindow(url);
+    // reuse a window already open on this website and take it to the exact record; else open a new one
+    const w = list.find((c) => c.url.split("#")[0] === url.split("#")[0]) || list.find((c) => c.url.startsWith(self.registration.scope));
+    if (!w) return self.clients.openWindow(url);
+    if (w.url !== url) w.postMessage({ type: "akf-open", url });
+    return w.focus();
   }));
 });
