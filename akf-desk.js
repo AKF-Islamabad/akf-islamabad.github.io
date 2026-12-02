@@ -63,6 +63,8 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   if (document.documentElement.dataset.jzPage !== "hub" && !document.querySelector('link[href*="jazba-portals.css"]')) { const jp = document.createElement("link"); jp.rel = "stylesheet"; jp.href = BASE + "jazba-portals.css?v=17"; document.head.append(jp); }
   // small motion on every page, the main page too: button morph, list cascade, bell swing (akf-motion.js)
   if (!window.AKF_MOTION) { const mo = document.createElement("script"); mo.src = BASE + "akf-motion.js?v=2"; mo.defer = true; document.head.append(mo); }
+  // typed but not saved survives a phone screen lock or a reload (akf-draft.js, this tab only)
+  if (!window.AKF_DRAFT) { const dr = document.createElement("script"); dr.src = BASE + "akf-draft.js?v=1"; document.head.append(dr); }
   // the same Jazba frame on every portal (Jazba Portal Standard): top strip + menu + Ctrl+K; the sticky note shows on every page
   if (document.documentElement.dataset.jzPage !== "hub" && !window.JAZBA_SHELL) {
     document.documentElement.dataset.jzShell = "on";
@@ -652,6 +654,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     const { data: s } = await sb.auth.getSession().catch(() => ({ data: {} }));
     const cur = s && s.session;
     if (!cur || signedInAt(cur) !== signedInAt(old) || !expired(cur, Date.now())) { leaving = false; return; }
+    if (window.AKF_DRAFT) AKF_DRAFT.clear();
     await sb.auth.signOut({ scope: "local" }).catch(() => {}); try { ((() => { try { return location.pathname.indexOf("/portal-staging/") === 0 ? sessionStorage : undefined; } catch (e) { return undefined; } })() || localStorage).removeItem("akf-portals-auth"); } catch (_) {}
     if (document.visibilityState === "visible") alert("You have been signed out (sign-ins end at 6 PM and after 10 hours). Please sign in again.");
     location.href = BASE;
@@ -667,10 +670,11 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   async function tick() {
     const { data: s } = await sb.auth.getSession().catch(() => ({ data: {} }));
     const u = s && s.session && s.session.user;
-    if (!u) { me = null; inbox = []; paint(); enforce(); return; }
+    if (!u) { if (me && window.AKF_DRAFT) AKF_DRAFT.clear(); window.AKF_DRAFT_OWNER = ""; me = null; inbox = []; paint(); enforce(); return; }
     if (expired(s.session, Date.now())) { signOutNow(s.session); return; }
     if (!me || me.id !== u.id) { me = { id: u.id, email: String(u.email || "").toLowerCase() }; data = null; inbox = []; inboxLoaded = false; paint(); }
     enforce();
+    window.AKF_DRAFT_OWNER = u.id; if (window.AKF_DRAFT) AKF_DRAFT.owner(u.id);   // akf-draft.js reads it when it loads later
     load().catch(() => {});
     loadInbox().catch(() => {});
     loadOther().catch(() => {});
