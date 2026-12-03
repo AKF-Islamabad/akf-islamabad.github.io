@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Donor Management — one of the Alkhidmat Foundation Islamabad portals. Built by erp/tools/build-donor.js from erp/src/donor-app.html.
      Scripts allowed: this page's own (by hash, refreshed by tools/csp-hash.js on deploy), config.js, ../akf-gate.js and pinned supabase-js. Data only to Supabase. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dSojgdvxN9N6KDlenNyeyDiyJO33XlSKcOT3VlRDcXU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-YsTZRl2NKUvJUmfO2lnHN9fZjGGXyb5MKqSoOzLBVsQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
@@ -2162,7 +2162,7 @@ document.addEventListener('click', e => {
   if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'start' }); }
 });
 function buildChrome() {
-  $('#me-name').textContent = ME.name; $('#me-role').textContent = ROLES[ME.role].label; $('#me-av').textContent = initials(ME.name);
+  $('#me-name').textContent = ME.name; $('#me-role').textContent = ME.designation || ROLES[ME.role].label; $('#me-av').textContent = initials(ME.name);
   $('#crumb').textContent = S.org.name;
   const counts = {
     pending: S.donations.filter(d => d.status === 'Pending' && canVerifyX(d)).length,
@@ -2369,7 +2369,7 @@ VIEWS.dashboard = {
     <section class="hero"><span class="blob b1"></span><span class="blob b2"></span><span class="pattern"></span>
       <div class="hero-in"><div>
         <h2>${esc(hello)}, ${esc(ME.name)}</h2>
-        <p>${esc(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' }))} · ${esc(ROLES[ME.role].label)}</p>
+        <p>${esc(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' }))} · ${esc(ME.designation || ROLES[ME.role].label)}</p>
         <div class="hero-stats">
           <div class="hs"><b data-count>${esc(compact(sumAmt(todayList)))}</b><span>Recorded today · ${todayList.length}</span></div>
           <div class="hs"><b data-count>${esc(compact(weekVer))}</b><span>Verified this week</span></div>
@@ -2633,6 +2633,7 @@ function filteredDonations() {
   const names = {}; S.donors.forEach(d => names[d.id] = d.name.toLowerCase());
   return S.donations.filter(x => {
     if (st.status && x.status !== st.status) return false;
+    if (ME.role === 'finance' && x.status === 'Pending' && !needsMoneyCheck(x)) return false;   // goods-only work is the Store's (asked 2026-12-03)
     if (st.cat && !linesOf(x).some(l => l.category === st.cat)) return false;
     if (st.prog && !linesOf(x).some(l => progLabel(l) === st.prog)) return false;
     if (st.mode && x.mode !== st.mode) return false;
@@ -6394,7 +6395,7 @@ async function erpBoot() {
     await erpLoadMatrix();
     S = migrate(st);
     if (!S.receiptKey) { hideLoader(); fatal('Setup not finished', 'The receipt verification key is missing. Ask the Super Admin to publish Donor Management again (AKF-PORTALS.cmd → 2  Publish changes).'); return; }
-    ME = { id: p.id, email: p.email, name: p.full_name, role: erpRoleOf(GRID, p.is_super), isSuper: !!p.is_super };
+    ME = { id: p.id, email: p.email, name: p.full_name, role: erpRoleOf(GRID, p.is_super), isSuper: !!p.is_super, designation: p.designation || '' };
     if (!S.users[ME.id]) S.users[ME.id] = { email: ME.email, name: ME.name, role: ME.role, designation: p.designation || '', sigId: '', disabled: false };
     // what was just loaded is what the server has: nothing to send. Rows that exist only here (built-in
     // defaults such as the receipt header) are created the first time a Settings editor saves them.
