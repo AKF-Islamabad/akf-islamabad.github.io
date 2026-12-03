@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Donor Management — one of the Alkhidmat Foundation Islamabad portals. Built by erp/tools/build-donor.js from erp/src/donor-app.html.
      Scripts allowed: this page's own (by hash, refreshed by tools/csp-hash.js on deploy), config.js, ../akf-gate.js and pinned supabase-js. Data only to Supabase. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-YsTZRl2NKUvJUmfO2lnHN9fZjGGXyb5MKqSoOzLBVsQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-jj1mzEUAmq8D1GtaAdAkNtxWHW2sLAaU93YIGxObAzE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
@@ -1627,7 +1627,7 @@ function migrate(st) {
   ['pledges', 'messages', 'signatories', 'corrections', 'stock', 'cases'].forEach(k => { if (!Array.isArray(st[k])) st[k] = []; });
   st.signatures = st.signatures || {};
   // every user who already saved a signature becomes a signatory
-  Object.entries(st.users).forEach(([uid, u]) => { if (u.sigId && !st.signatories.some(s => s.userId === uid)) st.signatories.push({ id: 'SG-' + uid, userId: uid, name: u.name, designation: u.designation || (ROLES[u.role] ? ROLES[u.role].label : ''), sigId: u.sigId, active: true }); });
+  Object.entries(st.users).forEach(([uid, u]) => { if (u.sigId && !st.signatories.some(s => s.userId === uid)) st.signatories.push({ id: 'SG-' + uid, userId: uid, name: u.name, designation: u.designation || '', sigId: u.sigId, active: true }); });
   st.org = Object.assign({ name: 'Alkhidmat Foundation Islamabad', footer: '' }, st.org || {});
   Object.keys(RECEIPT_DEFAULTS).forEach(k => { if (!st.org[k]) st.org[k] = RECEIPT_DEFAULTS[k]; });
   st.seq = Object.assign({ donor: 0, donation: 0 }, st.seq || {});
@@ -2162,7 +2162,7 @@ document.addEventListener('click', e => {
   if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'start' }); }
 });
 function buildChrome() {
-  $('#me-name').textContent = ME.name; $('#me-role').textContent = ME.designation || ROLES[ME.role].label; $('#me-av').textContent = initials(ME.name);
+  $('#me-name').textContent = ME.name; $('#me-role').textContent = myTitle(); $('#me-av').textContent = initials(ME.name);
   $('#crumb').textContent = S.org.name;
   const counts = {
     pending: S.donations.filter(d => d.status === 'Pending' && canVerifyX(d)).length,
@@ -2369,7 +2369,7 @@ VIEWS.dashboard = {
     <section class="hero"><span class="blob b1"></span><span class="blob b2"></span><span class="pattern"></span>
       <div class="hero-in"><div>
         <h2>${esc(hello)}, ${esc(ME.name)}</h2>
-        <p>${esc(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' }))} · ${esc(ME.designation || ROLES[ME.role].label)}</p>
+        <p>${esc(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Karachi' }))} · ${esc(myTitle())}</p>
         <div class="hero-stats">
           <div class="hs"><b data-count>${esc(compact(sumAmt(todayList)))}</b><span>Recorded today · ${todayList.length}</span></div>
           <div class="hs"><b data-count>${esc(compact(weekVer))}</b><span>Verified this week</span></div>
@@ -2737,7 +2737,7 @@ const mySigs = () => activeSignatories().filter(s => s.userId === ME.id);
 const defaultSignatory = () => mySigs()[0] || null;
 async function upsertMySignatory(sigId, designation) {
   let s = S.signatories.find(x => x.userId === ME.id);
-  if (!s) { s = { id: 'SG-' + hex(rand(5)), userId: ME.id, name: ME.name, designation: designation || S.users[ME.id].designation || ROLES[ME.role].label, active: true }; S.signatories.push(s); }
+  if (!s) { s = { id: 'SG-' + hex(rand(5)), userId: ME.id, name: ME.name, designation: designation || S.users[ME.id].designation || '', active: true }; S.signatories.push(s); }
   s.sigId = sigId; if (designation) s.designation = designation; s.active = true;
   return s;
 }
@@ -2771,7 +2771,7 @@ async function processSignatureImage(file) {
 function signatoryForm(existing, mine) {
   const self = !existing || existing.userId === ME.id;
   if (!can('signatories') && !(self && can('donation.create'))) { guard('signatories'); return Promise.resolve(null); }
-  const s = existing || { name: ME.name, designation: S.users[ME.id].designation || ROLES[ME.role].label, userId: can('signatories') && !mine ? '' : ME.id };
+  const s = existing || { name: ME.name, designation: S.users[ME.id].designation || '', userId: can('signatories') && !mine ? '' : ME.id };
   return new Promise(resolve => {
     openModal({
       title: existing ? 'Edit signatory' : 'Add signatory', size: 'lg',
@@ -3172,7 +3172,7 @@ const notifHTML = list => list.length ? list.map(n => `<div class="task"><span c
 function toggleBell(force) {
   const panel = $('#bell-panel'), open = force != null ? force : panel.classList.contains('hidden');
   panel.classList.toggle('hidden', !open); $('#bell-btn').setAttribute('aria-expanded', String(open));
-  if (open) { panel.innerHTML = `<div class="bell-h"><b>Notifications</b><span class="muted small">${ROLES[ME.role].label}</span></div><div class="tasks">${notifHTML(computeNotifications())}</div>`; hydrateIcons(panel); }
+  if (open) { panel.innerHTML = `<div class="bell-h"><b>Notifications</b><span class="muted small">${esc(myTitle())}</span></div><div class="tasks">${notifHTML(computeNotifications())}</div>`; hydrateIcons(panel); }
 }
 document.addEventListener('click', e => { const p = $('#bell-panel'); if (p && !p.classList.contains('hidden') && !e.target.closest('#bell-panel') && !e.target.closest('#bell-btn')) toggleBell(false); });
 
@@ -3582,7 +3582,7 @@ function bindNewReceipt() {
         x = Object.assign(nextDonationIds(v('date')), {
           donorId: dn.id, date: v('date'), bookNo: v('bookNo'), mode: rec.mode, ref: rec.ref, bank: rec.bank, bankOther: rec.bank === BANK_OTHER ? rec.bankOther : '', notes: rec.notes, co, inKind: ik || undefined,
           lines: recLines, amount: amtFinal, category: recLines[0].category, program: recLines[0].program,
-          donorSnap: donorSnapOf(dn), signatoryId: sg.id, receivedBy: sg.name, receivedDesignation: sg.designation, sigId: sg.sigId,
+          donorSnap: donorSnapOf(dn), signatoryId: sg.id, receivedBy: sg.name, receivedDesignation: sgDes(sg), sigId: sg.sigId,
           pledgeId: pledge ? pledge.id : '', instNo: pledge ? instNo : 0,
           status: 'Pending', createdBy: ME.email, createdAt: new Date().toISOString()
         });
@@ -4320,7 +4320,7 @@ async function donorStatementCore(donorId, fyStart) {
   ['This statement lists donations received and verified by Alkhidmat Foundation Islamabad during the financial year shown.', 'Donations to Alkhidmat Foundation are exempted from income tax as per applicable law. Please retain this statement with your tax records.'].forEach((t, i) => ctx.fillText(rfit(ctx, t, RR - RL, 500, 24, 16), RL, y + 170 + i * 36));
   const sg = defaultSignatory(), sy = Math.min(y + 420, RH - 420);
   if (sg && S.signatures[sg.sigId]) { try { drawSig(ctx, await A.sig(S.signatures[sg.sigId]), RL, sy - 6, 360, 104); } catch {} }
-  hl(ctx, RL, RL + 420, sy, 2); ctx.fillStyle = NAVY; ctx.font = RF(600, 26); ctx.fillText(sg ? `${sg.name}, ${sg.designation}` : 'Authorised signatory', RL, sy + 36);
+  hl(ctx, RL, RL + 420, sy, 2); ctx.fillStyle = NAVY; ctx.font = RF(600, 26); ctx.fillText(sg ? `${sg.name}${sgDes(sg) ? ', ' + sgDes(sg) : ''}` : 'Authorised signatory', RL, sy + 36);
   ctx.save(); ctx.translate(1290, sy - 40); ctx.rotate(-0.035); ctx.strokeStyle = 'rgba(25,45,125,.9)'; ctx.lineWidth = 5; ctx.strokeRect(-212, -84, 424, 168); ctx.fillStyle = 'rgba(25,45,125,.92)'; ctx.textAlign = 'center'; ctx.font = RF(800, 40); ctx.fillText('Al Khidmat Foundation', 0, -22); ctx.fillText('Islamabad.', 0, 24); ctx.font = '700 38px Consolas, monospace'; ctx.fillText(o.stampPhone, 0, 66); ctx.restore();
   ctx.textAlign = 'center'; ctx.fillStyle = NAVY; ctx.font = RF(500, 26); RECEIPT_FOOTER(o.ntn).forEach((t, i) => ctx.fillText(rfit(ctx, t, RR - RL, 500, 26), RW / 2, RH - 330 + i * 38));
   const iw = RR - RL, ih = iw * A.icons.height / A.icons.width; ctx.drawImage(A.icons, RL, RH - ih - 30, iw, ih);
@@ -5229,7 +5229,7 @@ function rmoDashboardHTML() {
   const tasks = myDue.slice(0, 6).map(({ p, s, state }) => ({ tone: state === 'Overdue' ? 'b-bad' : 'b-warn', icon: 'bell', title: `${state === 'Overdue' ? 'Overdue' : 'Due ' + fmtDate(s.due)}: ${donorName(donorById(p.donorId))} · installment ${s.n}/${p.count}`, text: `${money(pledgeStats(p).remaining[p.schedule.indexOf(s)] || s.amount)} · ${pledgePurpose(p)}`, actions: [['inst-remind', 'Remind', { id: p.id, n: s.n }], ['inst-record', 'Record payment', { id: p.id, n: s.n }]] }))
     .concat(q.slice(0, 6).map(m => ({ tone: m.type === 'thanks' ? 'b-ok' : 'b-info', icon: m.type === 'thanks' ? 'heart' : 'msg', title: `${MSG_TYPES[m.type]} for ${m.to.name}`, text: m.type === 'thanks' ? 'Verified: send the receipt' : 'Tell the donor it was received', actions: [['msg-open', 'Send', { id: m.id }]] })));
   const recent = mine.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 8);
-  return heroHTML(`My workspace · ${esc(ME.name)}`, `${esc(todayLong())} · ${esc(ROLES[ME.role].label)}`, [[compact(mtd), 'My verified collections this month'], [NUM.format(today.length), 'Receipts today'], [NUM.format(pend.length), 'Waiting for verification'], [NUM.format(myDue.length), 'My installments due']],
+  return heroHTML(`My workspace · ${esc(ME.name)}`, `${esc(todayLong())} · ${esc(myTitle())}`, [[compact(mtd), 'My verified collections this month'], [NUM.format(today.length), 'Receipts today'], [NUM.format(pend.length), 'Waiting for verification'], [NUM.format(myDue.length), 'My installments due']],
     `<button class="btn btn-white btn-lg" data-act="new-again">${ic('plus')}New receipt</button><button class="btn btn-glass" data-act="my-receipts">${ic('receipt')}My receipts</button><button class="btn btn-glass" data-act="my-donors">${ic('users')}My donors</button>`)
   + `<div class="card attention"><div class="card-h"><h3>${ic('check')}My tasks <span class="count-pill">${tasks.length}</span></h3></div><div class="tasks">${notifHTML(tasks)}</div></div>
     <div class="kpis">
@@ -5297,7 +5297,7 @@ const goodsTable = (list, actions) => `<div class="tbl-wrap"><table class="tbl">
 function storeDashboardHTML() {
   const t = todayISO(), pend = goodsPending(), rec = goodsReceived(), today = rec.filter(x => (x.vGoods.at || '').slice(0, 10) === t), mo = rec.filter(x => (x.vGoods.at || '').slice(0, 7) === t.slice(0, 7));
   const notes = computeNotifications();
-  return heroHTML(`Store desk · ${esc(ME.name)}`, `${esc(todayLong())} · ${esc(ROLES[ME.role].label)} · in-kind goods only`, [[NUM.format(pend.length), 'Waiting to be received'], [compact(pend.reduce((s, x) => s + goodsTotal(x), 0)), 'Est. value waiting'], [NUM.format(today.length), 'Received today'], [NUM.format(mo.length), 'Received this month']],
+  return heroHTML(`Store desk · ${esc(ME.name)}`, `${esc(todayLong())} · ${esc(myTitle())} · in-kind goods only`, [[NUM.format(pend.length), 'Waiting to be received'], [compact(pend.reduce((s, x) => s + goodsTotal(x), 0)), 'Est. value waiting'], [NUM.format(today.length), 'Received today'], [NUM.format(mo.length), 'Received this month']],
     `<button class="btn btn-white btn-lg" data-act="goods-tab" data-tab="pending">${ic('box')}Goods to receive</button><button class="btn btn-glass" data-act="goods-tab" data-tab="received">${ic('check')}Received</button>`)
   + (notes.length ? `<div class="card attention"><div class="card-h"><h3>${ic('bell')}Needs your attention <span class="count-pill">${notes.length}</span></h3></div><div class="tasks">${notifHTML(notes.slice(0, 4))}</div></div>` : '')
   + `<div class="card"><div class="card-h"><div><h3>Goods to receive</h3><div class="sub">Oldest first. Count the items, then press Receive.</div></div><button class="btn btn-ghost btn-sm" data-act="goods-tab" data-tab="pending">View all</button></div>
@@ -5362,7 +5362,7 @@ VIEWS.account = {
   html() {
     const u = ERP ? {} : loadUsers().find(x => x.id === ME.id) || {};
     const mine = S.audit.filter(a => a.user === ME.email).slice(-8).reverse();
-    return `<div class="page-head"><div><h2>My account</h2><p>${esc(ME.email)} · ${esc(ROLES[ME.role].label)}</p></div><div class="actions"><button class="btn btn-secondary" data-act="logout">${ic('logout')}Sign out</button></div></div>
+    return `<div class="page-head"><div><h2>My account</h2><p>${esc(ME.email)} · ${esc(myTitle())}</p></div><div class="actions"><button class="btn btn-secondary" data-act="logout">${ic('logout')}Sign out</button></div></div>
     <div class="row-2">${ERP ? `<div class="card"><div class="card-h"><h3>Password &amp; access</h3></div><p class="small muted" style="margin-bottom:12px">You use the same sign-in for every Alkhidmat Foundation Islamabad portal. Change your password, or ask the Super Admin for more tabs, on the main page.</p><a class="btn btn-secondary" href="${esc(ERP_HOME)}">${ic('grid')}Main page (all portals)</a></div>` : `<div class="card"><div class="card-h"><h3>Change password</h3><span class="sub">Last changed ${u.pwChangedAt ? fmtDate(new Date(u.pwChangedAt).toISOString()) : '—'}</span></div>
       <form id="f-pw" novalidate style="max-width:460px">
         <div class="field"><label for="cp-cur">Current password</label><input class="input" id="cp-cur" name="current" type="password" autocomplete="current-password"><div class="err" data-err="current"></div></div>
@@ -6292,6 +6292,10 @@ function erpApplyLists() {
   }
   CATEGORIES.forEach(c => { if (!CAT_VAR[c]) CAT_VAR[c] = '--c6'; });
 }
+// the title shown for the signed-in person: the designation the Super Admin set, never a made-up role name (asked 2026-12-03)
+function myTitle() { return ME.designation || (ME.isSuper || ME.role === 'super' ? 'Super Admin' : ERP ? '' : ROLES[ME.role].label); }
+// a signatory linked to a person signs with that person's current designation
+const sgDes = sg => (sg && sg.userId && S.users[sg.userId] && S.users[sg.userId].designation) || (sg && sg.designation) || '';
 function erpRoleOf(tabs, isSuper) {
   const h = (t, a) => !!(tabs[t] && tabs[t].includes(a || 'view'));
   return isSuper ? 'super' : h('team') ? 'rmdmgr' : h('donations', 'approve') ? 'finance' : h('new', 'add') ? 'rmd' : 'viewer';
@@ -6328,7 +6332,7 @@ async function erpLoadStaff(staffMeta) {
   const users = {};
   for (const p of data || []) {
     const m = staffMeta[p.id] || {};
-    users[p.id] = { email: p.email, name: p.full_name, role: erpRoleOf(p.tabs || {}, p.is_super), designation: m.designation || p.designation || '', sigId: m.sigId || '', disabled: false };
+    users[p.id] = { email: p.email, name: p.full_name, role: erpRoleOf(p.tabs || {}, p.is_super), designation: p.designation || '', sigId: m.sigId || '', disabled: false };
   }
   return users;
 }

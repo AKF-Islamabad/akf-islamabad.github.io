@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by erp/tools/build-fleet.js (and again by tools/csp-hash.js on deploy) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-7n/Gfd9pWJUeEaq6PH3cYXbUxsyOnrf4kBYhkHwNy6U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-AfmFUpFmi0UQl52qSleXSp9jGRdhg4r5W98b1Lq/qEM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -2815,7 +2815,7 @@ async function erpBoot() {
     if (ME.role === 'driver') S.me = PQ.u.n;
   } catch (e) { hideLoader(); fatal(ERP_NAME + ' could not open', String(e && e.message || e)); return; }
   $('side-portal').textContent = ERP_NAME; $('crumb').textContent = 'Alkhidmat Foundation Islamabad · ' + ERP_NAME;
-  $('me-name').textContent = PQ.u.n; $('me-role').textContent = PQ.u.r + (ME.isSuper ? '' : ME.role !== 'super' && APP_ROLE(ME.role) === 'Staff' ? ' (' + (ROLE_LABEL[ME.role] || 'Staff') + ')' : '');
+  $('me-name').textContent = PQ.u.n; $('me-role').textContent = PQ.u.des || (ME.isSuper ? 'Super Admin' : '');   // only the designation the Super Admin set (asked 2026-12-03)
   $('me-av').textContent = PQ.u.n.split(/\s+/).map(x => x[0]).slice(0, 2).join('').toUpperCase();
   PQ.view = 'home'; erpHash();
   hideLoader();

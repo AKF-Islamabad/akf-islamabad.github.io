@@ -789,7 +789,7 @@ function topBar() {
   return el("header", { class: "jz-top" },
     el("button", { class: "jz-search", type: "button", "aria-label": "Search or ask Alkhidmat AI", onclick: () => window.openPalette && openPalette() }, icon("search", 18), el("span", { text: "Search portals and pages… or ask Alkhidmat AI" }), el("kbd", { class: "jz-kbd", text: "Ctrl K" })),
     el("div", { class: "grow" }),
-    el("div", { class: "who" }, el("div", { class: "t", style: "text-align:right" }, el("b", { text: S.me.full_name }), el("span", { text: S.me.is_super ? "Super Admin" : (S.me.designation || S.me.email) })), el("div", { class: "avatar", text: initials(S.me.full_name) })),
+    el("div", { class: "who" }, el("div", { class: "t", style: "text-align:right" }, el("b", { text: S.me.full_name }), el("span", { text: S.me.designation || (S.me.is_super ? "Super Admin" : "") })), el("div", { class: "avatar", text: initials(S.me.full_name) })),
     // one bell for every portal (akf-desk.js): the list of what waits for me anywhere; "Turn on alerts" sits inside it
     (() => { const n = window.AKF_DESK && AKF_DESK.inbox ? AKF_DESK.inbox().length : 0;
       const b = el("button", { class: "jz-iconbtn jz-bell" + (window.AKF_DESK && AKF_DESK.isOn() ? " on" : ""), title: "All notifications", "aria-label": n + " notifications from every portal",
