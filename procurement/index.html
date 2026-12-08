@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-rd5s7auIvHweHUTegg/BsEUJZr+DVJ9EkzIOFq7oKJw='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-1aFUTW6s60t1tTA+Y3CXdKOLQkCiBPe6V/eoQtjJroA='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4386,10 +4386,11 @@ const Card = ({title,desc,right,children,cls=""}) => html`<section class=${"card
 /* ---------- Print only the open area ----------
    The chosen node is cloned into #print-root and only that is printed.
    With a dialog open, the dialog is printed; otherwise the current page (no sidebar). */
-function printNode(node){
+function printNode(node,part1){
   if(!node){ window.print(); return; }
   let root=document.getElementById("print-root"); if(!root){ root=document.createElement("div"); root.id="print-root"; document.body.appendChild(root); }
-  const clone=node.cloneNode(true); clone.querySelectorAll(".no-print,.modal-f,.card-print,.close").forEach(n=>n.remove());
+  const clone=node.cloneNode(true); clone.querySelectorAll(".no-print,.modal-f,.card-print,.close"+(part1?",.p2":"")).forEach(n=>n.remove());
+  if(part1){ const h=document.createElement("p"); h.style.cssText="font-weight:700;margin:6px 0"; h.textContent="Part 1 of 2: request and approvals, up to the final approval (for the payment file)"; const b=clone.querySelector(".modal-b"); if(b) b.prepend(h); }
   node.querySelectorAll("canvas").forEach((c,i)=>{ const cc=clone.querySelectorAll("canvas")[i]; if(cc){ const img=document.createElement("img"); img.src=c.toDataURL(); img.style.maxWidth="100%"; cc.replaceWith(img); } });
   root.innerHTML=""; root.appendChild(clone); document.body.classList.add("printing-area");
   const done=()=>{ document.body.classList.remove("printing-area"); root.innerHTML=""; window.removeEventListener("afterprint",done); };
@@ -4591,7 +4592,7 @@ function Rail({req}){
 function TrackTable({req,state}){
   const flow=flowOf(req); const idx=stageIndex(req); const dead=req.status!=="active";
   const done=flow.slice(0,idx+1).length; const pct=Math.round(done/flow.length*100);
-  const n=nextStage(req);
+  const n=nextStage(req); const ai=flow.findIndex(s=>s.key==="approved");
   const evFor=s=>[...req.timeline].reverse().find(t=>t.stage===s.key&&!/reject|sent back|sent again|amend/i.test(t.action)&&(t.role===s.owner||s.owner==="hod"||t.role==="super"||s.key==="committee"||(s.key==="approved"&&!!SETTINGS.actingApprover&&t.role===SETTINGS.actingApprover)));
   const userOf=e=>e&&((e.uid&&state.users.find(u=>u.id===e.uid))||state.users.find(u=>u.name===e.by));
   // the real people who hold a step: their names and designations ("Taimoor Tahir · Sr. Manager Finance"), not the role's name
@@ -4612,14 +4613,14 @@ function TrackTable({req,state}){
   });
   const tone={done:"ok",now:"warn",bad:"bad",next:"neutral"};
   return html`<div class="track">
-    <div class="track-head"><div class="grow"><div class="track-k">${dead?(req.status==="cancelled"?"Cancelled":"Rejected"):req.stage==="closed"?"Completed":`Step ${idx+2} of ${flow.length}`}</div><div class="track-t">${dead?`Stopped at ${((flow[idx+1]||{}).label||"—").toLowerCase()}`:req.stage==="closed"?"All steps signed off":html`Now with <b>${(()=>{ const l=n?officers(n):[]; return l.length?l.join(", ")+(desigs(n)?" ("+desigs(n)+")":""):n.who; })()}</b> · ${n.label}`}</div></div><div class="track-pct"><b class="num">${pct}%</b><span>complete</span></div></div>
-    <div class="track-bar">${flow.map((s,i)=>html`<i class=${i<=idx?"d":i===idx+1?(dead?"x":"n"):""} title=${`${i+1}. ${s.label} — ${s.who}`}/>`)}</div>
+    <div class="track-head p2"><div class="grow"><div class="track-k">${dead?(req.status==="cancelled"?"Cancelled":"Rejected"):req.stage==="closed"?"Completed":`Step ${idx+2} of ${flow.length}`}</div><div class="track-t">${dead?`Stopped at ${((flow[idx+1]||{}).label||"—").toLowerCase()}`:req.stage==="closed"?"All steps signed off":html`Now with <b>${(()=>{ const l=n?officers(n):[]; return l.length?l.join(", ")+(desigs(n)?" ("+desigs(n)+")":""):n.who; })()}</b> · ${n.label}`}</div></div><div class="track-pct"><b class="num">${pct}%</b><span>complete</span></div></div>
+    <div class="track-bar p2">${flow.map((s,i)=>html`<i class=${i<=idx?"d":i===idx+1?(dead?"x":"n"):""} title=${`${i+1}. ${s.label} — ${s.who}`}/>`)}</div>
     <div class="tbl-wrap track-tbl"><table class="tbl"><thead><tr><th>#</th><th>Step</th><th>Name</th><th>Designation</th><th>Date</th><th>Remarks</th><th class="c">Status</th></tr></thead><tbody>
-      ${rows.map(r=>html`<tr class=${"tr-"+r.kind}><td data-l="#"><span class="tnum">${r.i+1}</span></td><td data-l="Step"><b>${r.s.label}</b></td><td data-l="Name">${r.name}</td><td data-l="Designation" class="muted">${r.desig||"—"}</td><td data-l="Date" class="nowrap">${r.at?fmtD(r.at):"—"}</td><td data-l="Remarks" class="sm">${r.remark||""}</td><td data-l="Status" class="c"><${Tag} tone=${tone[r.kind]}>${r.pill}</${Tag}></td></tr>`)}
+      ${rows.map(r=>html`<tr class=${"tr-"+r.kind+(ai>=0&&r.i>ai?" p2":"")}><td data-l="#"><span class="tnum">${r.i+1}</span></td><td data-l="Step"><b>${r.s.label}</b></td><td data-l="Name">${r.name}</td><td data-l="Designation" class="muted">${r.desig||"—"}</td><td data-l="Date" class="nowrap">${r.at?fmtD(r.at):"—"}</td><td data-l="Remarks" class="sm">${r.remark||""}</td><td data-l="Status" class="c"><${Tag} tone=${tone[r.kind]}>${r.pill}</${Tag}></td></tr>`)}
     </tbody></table></div></div>`;
 }
-function Timeline({events}){
-  return html`<div class="timeline">${events.map(e=>html`<div class=${"ev "+(/reject|cancel/i.test(e.action)?"bad":/confirm|approved|issued|received/i.test(e.action)?"ok":"")}><time>${fmtDT(e.at)}</time><b>${e.action}</b><div class="who">${e.by} · ${ROLES[e.role]?ROLES[e.role].short:e.role}</div>${e.comment&&html`<div class="cm">${e.comment}</div>`}</div>`)}</div>`;
+function Timeline({events,cut}){
+  return html`<div class="timeline">${events.map(e=>html`<div class=${"ev "+(/reject|cancel/i.test(e.action)?"bad":/confirm|approved|issued|received/i.test(e.action)?"ok":"")+(cut&&e.at>cut?" p2":"")}><time>${fmtDT(e.at)}</time><b>${e.action}</b><div class="who">${e.by} · ${ROLES[e.role]?ROLES[e.role].short:e.role}</div>${e.comment&&html`<div class="cm">${e.comment}</div>`}</div>`)}</div>`;
 }
 
 /* a file over the limit: photos are made smaller automatically (AKF_shrinkImage in akf-desk.js); PDF and Word come back unchanged */
@@ -5165,6 +5166,8 @@ function RequestModal({req,state,user,A,onClose,openDoc,readOnly}){
   const vendorName=id=>(state.vendors.find(v=>v.id===id)||{}).name||id;
   const isHodOwner=user.role==="hod"&&req.requesterId===user.id;
   const escalated=isEscalated(req);
+  /* when the final approval was given: the print "to final approval" stops there (asked 2026-12-08) */
+  const apAt=((e=>e&&e.at)([...req.timeline].reverse().find(t=>t.stage==="approved"&&!/reject|sent back|sent again|amend|cancel|correct/i.test(t.action))))||"";
 
   const Act=ActBox; const actProps={next};
   const CommentBox=({ph})=>html`<${CommentArea} ph=${ph} value=${comment} onInput=${setComment}/>`;
@@ -5208,7 +5211,7 @@ function RequestModal({req,state,user,A,onClose,openDoc,readOnly}){
   const cancelable=!readOnly&&isHodOwner&&req.status==="active"&&req.stage==="submitted";
 
   return html`<${Modal} title=${html`<span class="id">${req.id}</span>`} sub=${`${req.type==="procurement"?"Procurement request":"Store issue request"} · ${req.dept} · ${req.requester}`} onClose=${onClose}
-    footer=${html`<${Tag} tone=${statusTone(req)} dot>${statusLabel(req)}</${Tag}>${escalated&&html`<${Tag} tone="bad"><${Icon} name="alert" cls="icon" style="width:12px"/>Pending ${Math.round(hoursSince(req.timeline[req.timeline.length-1].at))}h · escalated (${escHours(req)}h rule)</${Tag}>`}<span class="grow"/>${cancelable&&html`<button class="btn btn-ghost btn-sm" onClick=${()=>{ if(confirm("Cancel this request?")) {A.cancel(req.id,"Cancelled by requester");onClose();} }}>Cancel request</button>`}<button class="btn btn-ghost btn-sm" onClick=${printOpenArea}><${Icon} name="print"/>Print</button>`}>
+    footer=${html`<${Tag} tone=${statusTone(req)} dot>${statusLabel(req)}</${Tag}>${escalated&&html`<${Tag} tone="bad"><${Icon} name="alert" cls="icon" style="width:12px"/>Pending ${Math.round(hoursSince(req.timeline[req.timeline.length-1].at))}h · escalated (${escHours(req)}h rule)</${Tag}>`}<span class="grow"/>${cancelable&&html`<button class="btn btn-ghost btn-sm" onClick=${()=>{ if(confirm("Cancel this request?")) {A.cancel(req.id,"Cancelled by requester");onClose();} }}>Cancel request</button>`}${apAt&&html`<button class="btn btn-ghost btn-sm" title="Part 1: the request and its approvals, up to the final approval. Attach it to the payment file." onClick=${e=>printNode(e.target.closest(".modal"),true)}><${Icon} name="print"/>Print to final approval</button>`}<button class="btn btn-ghost btn-sm" title="Part 2: the full form, every step" onClick=${printOpenArea}><${Icon} name="print"/>Print full</button>`}>
     <div class="print-only"><${DocHeader} title=${req.type==="procurement"?"Purchase requisition":"Store requisition"} sub=${`${req.dept} · ${req.requester} · ${fmtDT(req.createdAt)}`} id=${req.id}/></div>
     ${can&&!sigOf(state.users.find(u=>u.id===user.id))&&html`<div class="notice notice-warn no-print"><${Icon} name="pen"/><span>You have no signature on file. Use <b>Add signature</b> (sidebar or your name at the top) to draw it or upload a photo of your paper signature — it prints on every document you approve.</span></div>`}
     ${req.status==="rejected"&&html`<div class="notice notice-bad"><${Icon} name="x"/><span><b>Rejected.</b> ${(req.timeline[req.timeline.length-1]||{}).comment||""}</span></div>`}
@@ -5219,17 +5222,17 @@ function RequestModal({req,state,user,A,onClose,openDoc,readOnly}){
     <div class="split">
       <div class="stack">
         <div class="kv"><dt>Purpose</dt><dd>${req.purpose}</dd><dt>Donor / project</dt><dd>${req.donor} · ${req.projectCode}</dd><dt>Urgency</dt><dd>${req.urgency==="Emergency"?html`<${Tag} tone="bad">Emergency</${Tag}>`:"Normal"}</dd><dt>Submitted</dt><dd>${fmtDT(req.createdAt)}</dd>
-          ${Object.keys(req.links).length>0&&html`<dt>Linked documents</dt><dd class="row wrap">${Object.values(req.links).map(l=>html`<button class="btn btn-soft btn-sm id" onClick=${()=>openDoc(l)}>${l}</button>`)}</dd>`}</div>
+          ${Object.keys(req.links).length>0&&html`<dt class="p2">Linked documents</dt><dd class="row wrap p2">${Object.values(req.links).map(l=>html`<button class="btn btn-soft btn-sm id" onClick=${()=>openDoc(l)}>${l}</button>`)}</dd>`}</div>
         <div class="tbl-wrap"><table class="tbl" style="min-width:420px"><thead><tr><th>Item</th><th>Cat.</th><th class="r">Qty</th><th class="r">Est. price</th><th class="r">Amount</th></tr></thead><tbody>
           ${req.items.map(i=>html`<tr><td><b>${i.name}</b>${i.itemId&&html`<div class="xs faint id">${i.itemId}</div>`}${i.photo&&safeUrl(i.photo)&&html`<div><img src=${safeUrl(i.photo)} alt=${"Photo of "+i.name} loading="lazy" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--line);margin-top:6px"/></div>`}${i.doc&&safeUrl(i.doc.data)!=="about:blank"&&html`<div class="xs" style="margin-top:4px"><button type="button" class="link-like" onClick=${()=>openStoredFile(i.doc.data,i.doc.name)}><${Icon} name="file"/> ${i.doc.name}</button></div>`}</td><td>${i.category}</td><td class="r num">${i.qty} ${i.uom}</td><td class="r num">${fmt(i.price)}</td><td class="r num bold">${fmt(i.qty*i.price)}</td></tr>`)}
           <tr><td colspan="4" class="r bold">Total</td><td class="r num bold">${pkr(total)}</td></tr></tbody></table></div>
-        ${rfq&&html`<${RfqSummary} rfq=${rfq} state=${state}/>`}
+        ${rfq&&html`<div class="p2"><${RfqSummary} rfq=${rfq} state=${state}/></div>`}
         <div class="card" style="box-shadow:none"><div class="card-b stack" style="gap:8px"><div class="row between wrap"><b>Attachments <span class="faint" style="font-weight:600">${(req.attachments||[]).length}</span></b>${canAttach&&html`<div class="row no-print"><select class="select" style="width:auto;padding:5px 28px 5px 9px;font-size:var(--jz-fs-help, 12px)" value=${attLabel} onChange=${e=>setAttLabel(e.target.value)}>${["Quotation","Photo","Approval note","Invoice","Delivery challan","Other"].map(x=>html`<option>${x}</option>`)}</select><input type="file" multiple ref=${fileRef} class="hidden" accept="image/*,.pdf" onChange=${onFile}/><button class="btn btn-ghost btn-sm" onClick=${()=>fileRef.current.click()}><${Icon} name="plus"/>Add files</button></div>`}</div>
           ${(req.attachments||[]).length?html`<div class="list">${req.attachments.map(a=>html`<div class="row between sm item" style="padding:8px 10px"><div class="row grow" style="min-width:0">${(a.type||"").startsWith("image/")?html`<img src=${a.data} alt="" style="width:36px;height:36px;object-fit:cover;border-radius:6px;flex:none"/>`:html`<${Icon} name="file"/>`}<div class="grow" style="min-width:0"><div class="ellipsis"><b>${a.label}</b> · ${a.name}</div><div class="xs faint">${Math.round(a.size/1024)} KB · ${a.by} · ${fmtDT(a.at)}</div></div></div><div class="row"><button type="button" class="btn btn-ghost btn-sm" onClick=${()=>openStoredFile(a.data,a.name)}>Open</button>${canAttach&&html`<button class="iconbtn" style="width:28px;height:28px" title="Remove" onClick=${()=>A.removeAttachment(req.id,a.id)}><${Icon} name="trash"/></button>`}</div></div>`)}</div>`:html`<div class="xs faint">No files yet${canAttach?" — add a quotation, photo or approval note (image or PDF, under 400 KB).":"."}</div>`}</div></div>
-        ${po&&html`<${PaymentSummary} po=${po} state=${state} openDoc=${openDoc}/>`}
+        ${po&&html`<div class="p2"><${PaymentSummary} po=${po} state=${state} openDoc=${openDoc}/></div>`}
         <${ApprovalSigns} req=${req} state=${state}/>
       </div>
-      <div class="stack"><div class="row between"><b>Approval log</b><span class="xs faint">${req.timeline.length} entries</span></div><${Timeline} events=${req.timeline}/><div data-akf-remarks=${req.id}></div>
+      <div class="stack"><div class="row between"><b>Approval log</b><span class="xs faint">${req.timeline.length} entries</span></div><${Timeline} events=${req.timeline} cut=${apAt}/><div data-akf-remarks=${req.id}></div>
         <${QR} text=${trackUrl(req.id)} caption=${"Scan to track · "+req.id}/></div>
     </div>
   <//>`;
@@ -8685,7 +8688,7 @@ function VendorQuote({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-12-03 procurement";
+const BUILD="2026-12-08 procurement";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));
