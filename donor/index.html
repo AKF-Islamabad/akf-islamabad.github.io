@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Donor Management — one of the Alkhidmat Foundation Islamabad portals. Built by erp/tools/build-donor.js from erp/src/donor-app.html.
      Scripts allowed: this page's own (by hash, refreshed by tools/csp-hash.js on deploy), config.js, ../akf-gate.js and pinned supabase-js. Data only to Supabase. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-lU1o9BQJk/dQzhS0esYmh4hPARVZbcETiGA3tme8KJk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-KzLOrVww/sS3ioe8hDGfS1eErQaW/H7QSxg99Xg6AZ8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
@@ -5591,7 +5591,7 @@ $('#top-search').addEventListener('submit', e => { e.preventDefault(); if (!view
    the timeline only grows. donor.sql (donor_case_guard) checks the owner of each step again on the server. */
 const CASE_LIMIT = 200000;   // shortcut: the President limit is fixed here and in donor.sql; move it to Settings when it must change without a developer
 const CASE_ST = { rm: 'Waiting for Regional Manager', president: 'Waiting for President', money: 'Waiting for Finance (verify the receipt)', dept: 'Waiting for department', work: 'In progress',
-  visit: 'Waiting for RMD site visit', verify: 'Waiting for Regional Manager (verify report)', finance: 'Waiting for Finance (check expenses)', share: 'Donor report and close',
+  visit: 'Donor report and close', verify: 'Donor report and close', finance: 'Donor report and close', share: 'Donor report and close',
   closed: 'Completed', back: 'Sent back for correction', rejected: 'Rejected' };
 /* six steps (asked 2026-12-08). c.flow === 2 marks a case on this path; an older case finishes on the path it started */
 const CASE_STEPS = [['new', 'Intake'], ['money', 'Money received'], ['rm', 'Approval'], ['dept', 'Accepted'], ['work', 'Execution'], ['share', 'Donor report & close']];
@@ -5649,13 +5649,10 @@ function caseWho(c) {
     president: ['the President', 'They approve the case, send it back or reject it.', f2 ? accept : 'Finance confirms the money is received'],
     money: ['Finance', c.receipt ? 'They verify the receipt in Donations. That is the only money check: the case then moves on by itself.' : 'They confirm the money is received. The pledge must be fully paid first.', f2 ? 'the Regional Manager approves' : accept],
     dept: ['the ' + dep + ' department (its Head, Director or Manager)', 'They accept the case and choose the officer who will do the work.', 'the officer does the work'],
-    work: [c.officerName ? 'the officer, ' + c.officerName : 'the officer', 'They tick every task, add the expenses with bills, the beneficiaries and the evidence, then submit the report.', 'the Manager RMD shares the Donor Report and closes the case'],
-    visit: ['the Manager RMD', 'They check the work (site visit). The officer who did the work cannot do this check.', 'the Regional Manager verifies the report'],
-    verify: ['the Regional Manager', 'They verify the report, or return it to the officer.', 'Finance checks the expenses'],
-    finance: ['Finance', 'They check the expenses, or return the case to the officer.', 'the Manager RMD shares the Donor Report and closes the case'],
+    work: [c.officerName ? 'the officer, ' + c.officerName : 'the officer', 'They add the expenses with bills, the beneficiaries and the evidence, fill the date, then submit the report.', 'the Manager RMD shares the Donor Report and closes the case'],
     share: ['the Manager RMD', 'They read the report and the evidence, share the Donor Report with the donor and close the case.', ''],
     back: ['the Manager RMD', 'They correct the case and send it again.', 'the Regional Manager approves'],
-  })[c.status] || null;
+  })[['visit', 'verify', 'finance'].includes(c.status) ? 'share' : c.status] || null;
 }
 /* Money received passes by itself: Finance verified the receipt, so the case goes to the Regional Manager without a second confirmation.
    Done as Finance (the server lets only Finance move this step); for anyone else the case simply waits for Finance. */
@@ -5669,14 +5666,13 @@ async function caseAuto() {
 function caseMine(c) {
   if (!ME || !caseOpenNow(c)) return false;
   const o = CM.orole, ap = can('case.approve'), own = c.createdBy === ME.email;
-  if (caseSuper()) return !(own && ['rm', 'president', 'verify', 'finance'].includes(c.status));
+  if (caseSuper()) return !(own && ['rm', 'president'].includes(c.status));
   switch (c.status) {
-    case 'back': case 'share': return can('case.create');
-    case 'visit': return can('case.create') && c.officer !== ME.email;
+    case 'back': case 'share': case 'visit': case 'verify': case 'finance': return can('case.create');   // visit / verify / finance: removed steps, an old case there is closed by RMD
     // these steps belong to a role in approvals (People & access); the server checks the same (donor_case_guard)
-    case 'rm': case 'verify': return o === 'regional_manager' && !own;
+    case 'rm': return o === 'regional_manager' && !own;
     case 'president': return o === 'president' && !own;
-    case 'money': case 'finance': return /^finance/.test(o) && !own;
+    case 'money': return /^finance/.test(o) && !own;
     case 'dept': return (ap || CASE_HEAD.test(o)) && !!CM.dept && CM.dept === c.dept;
     case 'work': return c.officer === ME.email || ((ap || CASE_HEAD.test(o)) && !!CM.dept && CM.dept === c.dept);
   }
@@ -5689,15 +5685,15 @@ const caseMoneyIn = c => { const x = caseSrc(c); if (x) return x.status === 'Ver
 function caseLog(c, action, remarks) { (c.timeline = c.timeline || []).push({ at: new Date().toISOString(), by: ME.email, name: ME.name, step: c.status, action, remarks: String(remarks || '').slice(0, 500) }); }
 /* what the officer still has to do before the report can be submitted: one list for the screen and for the Submit button */
 function caseMissing(c) {
-  const m = [], open = (c.tasks || []).filter(x => !x.done).map(x => x.id);
-  if (open.length) m.push('tick task ' + open.join(', ') + ' (or report a blocker)');
+  const m = [];
+  if (!(c.expenses || []).some(e => e.file)) m.push('add at least one expense with its bill photo');
   if (!(c.bens || []).length) m.push('add at least one beneficiary');
-  if (!(c.files || []).length && !(c.expenses || []).some(e => e.file)) m.push('attach the evidence: at least one bill, photo or document');
+  if (!(c.files || []).length) m.push('attach the evidence: at least one photo or document');
   const ne = c.fund === 'Zakat' ? (c.bens || []).filter(b => !b.eligible).map(b => b.name) : [];
   if (ne.length) m.push('Zakat: mark ' + ne.join(', ') + ' as eligible, or remove them');
   return m;
 }
-console.assert(caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1', done: true }], bens: [{ name: 'A', eligible: true }], files: [{}] }).length === 0 && caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1' }], bens: [{ name: 'A' }], expenses: [{ file: 'x' }] }).length === 2 && caseMissing({ tasks: [], bens: [] }).length === 2, 'caseMissing');
+console.assert(caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1' }], bens: [{ name: 'A', eligible: true }], files: [{}], expenses: [{ file: 'x' }] }).length === 0 && caseMissing({ fund: 'Zakat', bens: [{ name: 'A' }], expenses: [{ file: 'x' }] }).length === 2 && caseMissing({ bens: [] }).length === 3, 'caseMissing');
 let CASE_TYPED = { id: '', date: '', amt: '', items: '' };   // the report boxes of the open case, kept while the window is drawn again
 async function caseSave(c, action, remarks, next, msg) {
   if ($('#cd-date')) CASE_TYPED = { id: c.id, date: cVal('cd-date'), amt: cVal('cd-amt'), items: cVal('cd-items') };
@@ -5829,20 +5825,17 @@ async function caseSubmit(id) {
 function caseOpen(id) {
   const c = caseById(id); if (!c) return;
   const d = donorById(c.donorId), mine = caseMine(c), spent = caseSpent(c), inn = caseMoneyIn(c), lv = caseLevel(c), work = c.status === 'work' && mine, who = caseOpenNow(c) ? caseWho(c) : null, typed = CASE_TYPED.id === c.id ? CASE_TYPED : {}, miss = work ? caseMissing(c) : [];
-  const at = CASE_STEPS.findIndex(s => s[0] === (c.status === 'president' ? 'rm' : ['visit', 'verify', 'finance'].includes(c.status) ? 'work' : c.status)), pos = c.status === 'back' || c.status === 'rejected' ? 0 : at;
+  const at = CASE_STEPS.findIndex(s => s[0] === (c.status === 'president' ? 'rm' : ['visit', 'verify', 'finance'].includes(c.status) ? 'share' : c.status)), pos = c.status === 'back' || c.status === 'rejected' ? 0 : at;
   const steps = `<ol style="display:flex;gap:4px;list-style:none;padding:0;margin:14px 0;overflow:auto">${CASE_STEPS.map(([k, l], i) => `<li style="flex:1;min-width:64px;text-align:center;font-size:var(--jz-fs-help, 12px);color:var(--text-2)"><div style="height:6px;border-radius:4px;margin-bottom:5px;background:${i < pos || c.status === 'closed' ? 'var(--ok,#1E9A5A)' : i === pos ? 'var(--brand-600,#0B4A9F)' : 'var(--line,#E2E8F0)'}"></div>${i + 1}. ${esc(l)}</li>`).join('')}</ol>`;
   const btn = (act, label, cls, extra) => `<button class="btn ${cls || 'btn-ghost'}" data-act="${act}" data-id="${esc(c.id)}" ${extra || ''}>${label}</button>`;
   let act = '';
   if (mine) {
-    const s = c.status, big = c.amount > CASE_LIMIT;
+    const s = ['visit', 'verify', 'finance'].includes(c.status) ? 'share' : c.status, big = c.amount > CASE_LIMIT;
     if (s === 'rm') act = btn('case-do', big ? 'Recommend to President' : 'Approve', 'btn-success', 'data-do="approve"') + btn('case-do', 'Send back', '', 'data-do="back"') + btn('case-do', 'Reject', '', 'data-do="reject" style="color:var(--danger)"');
     if (s === 'president') act = btn('case-do', 'Approve', 'btn-success', 'data-do="approve"') + btn('case-do', 'Send back', '', 'data-do="back"') + btn('case-do', 'Reject', '', 'data-do="reject" style="color:var(--danger)"');
     if (s === 'money') act = btn('case-do', 'Confirm money received', 'btn-success', 'data-do="money"');
     if (s === 'back') act = btn('case-edit', 'Correct and resubmit', 'btn-primary');
     if (s === 'dept') act = `<select class="select" id="ca-off" aria-label="Officer" style="max-width:240px"><option value="">Assign an officer…</option>${Object.values(S.users || {}).filter(u => !u.disabled).map(u => `<option value="${esc(u.email)}">${esc(u.name)}</option>`).join('')}</select>` + btn('case-do', 'Accept and assign', 'btn-success', 'data-do="accept"') + btn('case-do', 'Ask a question', '', 'data-do="ask"') + btn('case-do', 'Reject', '', 'data-do="back" style="color:var(--danger)"');
-    if (s === 'visit') act = `<select class="select" id="ca-visit" aria-label="Site visit" style="max-width:220px">${cOpt([['Yes', 'Site visit conducted'], ['No', 'No site visit']])}</select>` + btn('case-do', 'Satisfactory: send to Regional Manager', 'btn-success', 'data-do="visit"') + btn('case-do', 'Not satisfactory: return to officer', '', 'data-do="return"');
-    if (s === 'verify') act = btn('case-do', 'Verify report', 'btn-success', 'data-do="verify"') + btn('case-do', 'Return to officer', '', 'data-do="return"');
-    if (s === 'finance') act = btn('case-do', 'Expenses checked', 'btn-success', 'data-do="finance"') + btn('case-do', 'Return to officer', '', 'data-do="return"');
     if (s === 'share') act = `<select class="select" id="ca-type" aria-label="Report type" style="max-width:170px">${cOpt(['Written Report', 'Photos', 'Video', 'All'])}</select><select class="select" id="ca-via" aria-label="Shared via" style="max-width:150px">${cOpt(['WhatsApp', 'Email', 'Hard Copy'])}</select>${c.restricted ? `<select class="select" id="ca-int" aria-label="Used as intended" style="max-width:210px">${cOpt([['1', 'Spent as the donor intended'], ['', 'Not as intended']])}</select>` : ''}` + btn('case-do', 'Report shared: close the case', 'btn-success', 'data-do="close"') + btn('case-do', 'Return to officer', '', 'data-do="return"');
   }
   const inp = (i, ph, w, more) => `<input class="input" id="${i}" placeholder="${ph}" aria-label="${ph}" style="max-width:${w}px" ${more || 'maxlength="80"'}>`;
@@ -5858,8 +5851,8 @@ function caseOpen(id) {
       <p style="margin:6px 0"><b>What to do:</b> ${esc(c.what || '')}</p>
       <p class="hint">Department: <b>${esc(caseDept(c))}</b>${c.officerName ? ' · Officer: <b>' + esc(c.officerName) + '</b>' : ''} · Deadline ${c.deadline ? fmtDate(c.deadline) : '—'} · ${esc(c.priority || 'Normal')}${c.plan && c.plan.bens ? ' · planned beneficiaries ' + esc(c.plan.bens) : ''}${c.plan && c.plan.date ? ' · planned ' + fmtDate(c.plan.date) : ''}</p>
       ${who && mine ? `<div class="alert alert-info" style="display:block" role="status"><b>Waiting for you.</b> ${esc(who[1].replace(/^They /, 'You ').replace('The officer who did the work cannot do this check.', ''))}${act ? ' Remarks are asked when you press a button.' : ''}${who[2] ? ` <span class="muted">After you: ${esc(who[2])}.</span>` : ''}${act ? `<div class="cell-actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${act}</div>` : ''}</div>`
-        : who ? `<div class="alert alert-info" style="display:block" role="status"><b>Waiting for: ${esc(who[0])}.</b> ${esc(who[1])}${c.createdBy === ME.email && ['rm', 'president', 'verify', 'money', 'finance'].includes(c.status) ? ' You created this case, so another person must do this step.' : ''}${c.status === 'visit' && c.officer === ME.email ? ' You did the work, so another person must check it.' : ''}${who[2] ? ` <span class="muted">After that: ${esc(who[2])}.</span>` : ''}</div>` : ''}
-      <h4 class="sec-title">Tasks (${(c.tasks || []).filter(t => t.done).length}/${(c.tasks || []).length})</h4>
+        : who ? `<div class="alert alert-info" style="display:block" role="status"><b>Waiting for: ${esc(who[0])}.</b> ${esc(who[1])}${c.createdBy === ME.email && ['rm', 'president', 'money'].includes(c.status) ? ' You created this case, so another person must do this step.' : ''}${who[2] ? ` <span class="muted">After that: ${esc(who[2])}.</span>` : ''}</div>` : ''}
+      <h4 class="sec-title">Tasks, optional (${(c.tasks || []).filter(t => t.done).length}/${(c.tasks || []).length})</h4>
       ${(c.tasks || []).map(t => `<label style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" data-act="case-task" data-id="${esc(c.id)}" data-t="${esc(t.id)}" ${t.done ? 'checked' : ''} ${work ? '' : 'disabled'}><span><b>${esc(t.id)}</b> ${esc(t.title)}</span></label>`).join('')}
       <h4 class="sec-title">Expenses (${exp.length})</h4>
       ${exp.length ? `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Date</th><th>For</th><th>Bill</th><th class="right">Amount</th><th>By</th>${work ? '<th></th>' : ''}</tr></thead><tbody>${exp.map(e => `<tr><td class="nowrap">${fmtDate(e.at)}</td><td>${esc(e.what)}</td><td>${e.file ? `<button class="btn btn-ghost btn-sm" data-act="case-file" data-path="${esc(e.file)}">${esc(e.bill || 'Open bill')}</button>` : esc(e.bill || '')}</td><td class="right num">${esc(money(e.amount))}</td><td class="small">${esc(e.name || '')}</td>${work ? `<td>${btn('case-del', 'Remove', 'btn-ghost btn-sm', `data-k="exp" data-x="${esc(e.id)}" style="color:var(--danger)"`)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="hint">No expense recorded yet.</p>'}
@@ -5903,14 +5896,11 @@ async function caseDo(c, what, t) {
   if (what === 'ask') { if ((r = await say('Ask a question', 'Question')) == null) return; return caseSave(c, 'Question', r, '', 'Question saved in the case.'); }
   if (what === 'blocker') { if ((r = await say('Report a blocker', 'What is blocking the work')) == null) return; return caseSave(c, 'Blocker', r, '', 'Blocker reported.'); }
   if (what === 'submit') {
-    { const m = caseMissing(c); if (!cVal('cd-date')) m.push('fill the disbursement date'); if (!(c.expenses || []).length && !cVal('cd-items')) m.push('add the expenses, or write the items delivered');
+    { const m = caseMissing(c); if (!cVal('cd-date')) m.push('fill the disbursement date');
       if (m.length) { toast('Before you can submit: ' + m.join('; ') + '.', 'error'); return; } }
     const disb = { date: cVal('cd-date'), amount: +cVal('cd-amt').replace(/\D/g, '') || caseSpent(c), items: cVal('cd-items') };
     if ((r = await say('Submit report to RMD')) == null) return; c.disb = disb; c.submittedAt = new Date().toISOString(); return caseSave(c, 'Report submitted', r, 'share', 'Report sent. The Manager RMD shares the Donor Report and closes the case.'); }
-  if (what === 'visit') { const done = cVal('ca-visit'); if ((r = await say('Site visit: satisfactory')) == null) return; c.visit = { done, result: 'Satisfactory', by: ME.email, name: ME.name, at: new Date().toISOString(), remarks: r }; return caseSave(c, 'Site visit · Satisfactory', r, 'verify', 'Sent to the Regional Manager.'); }
   if (what === 'return') { if ((r = await say('Return to officer', 'What must be corrected')) == null) return; return caseSave(c, 'Report returned', r, 'work', 'Returned to the officer.'); }
-  if (what === 'verify') { if ((r = await say('Verify report')) == null) return; c.verifiedAt = new Date().toISOString(); return caseSave(c, 'Report verified', r, 'finance', 'Verified. Sent to Finance.'); }
-  if (what === 'finance') { if ((r = await say('Expenses checked')) == null) return; return caseSave(c, 'Expenses checked', r, 'share', 'Checked. RMD can share the Donor Report.'); }
   if (what === 'close') { if ((c.complaints || []).some(x => x.open)) { toast('A case cannot close with an open complaint.', 'error'); return; }
     const type = cVal('ca-type'), via = cVal('ca-via'), int = $('#ca-int') ? !!cVal('ca-int') : true; if ((r = await say('Report shared: close the case', 'Donor feedback')) == null) return;
     const left = Math.max(0, caseMoneyIn(c) - caseSpent(c));
