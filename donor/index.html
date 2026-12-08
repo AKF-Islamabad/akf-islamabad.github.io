@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Donor Management — one of the Alkhidmat Foundation Islamabad portals. Built by erp/tools/build-donor.js from erp/src/donor-app.html.
      Scripts allowed: this page's own (by hash, refreshed by tools/csp-hash.js on deploy), config.js, ../akf-gate.js and pinned supabase-js. Data only to Supabase. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-EbJLC3J6S4i47VNpIHf6Bp6+O6YuZDq2E1XaVOeUkY4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-lU1o9BQJk/dQzhS0esYmh4hPARVZbcETiGA3tme8KJk='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
@@ -3676,6 +3676,7 @@ async function finishVerification(x) {
   await audit('RECEIPT_ISSUED', x.receipt, 'Official receipt issued on verification');
   await persist();
   closeModal(); buildChrome(); render();
+  caseAuto().catch(() => {});   // its case (if any) passes Money received
   if ((ERP || (S.settings.autoServer && S.settings.serverUrl)) && m.to.email) {   // ERP: the thank-you e-mail on verification is automatic
     const res = await serverDeliver(m, await receiptPDF(x));
     if (res === 'sent') { await markSent(m, (ERP ? 'Alkhidmat e-mail' : 'Receipt server (e-mail)'), 'automatic on verification'); toast(`${x.receipt} verified. Thank-you e-mail with receipt sent automatically.`, 'success'); buildChrome(); render(); return; }
@@ -5589,10 +5590,11 @@ $('#top-search').addEventListener('submit', e => { e.preventDefault(); if (!view
    The case sits BESIDE the receipt (the receipt and its number are not changed). Every step is one status with one owner;
    the timeline only grows. donor.sql (donor_case_guard) checks the owner of each step again on the server. */
 const CASE_LIMIT = 200000;   // shortcut: the President limit is fixed here and in donor.sql; move it to Settings when it must change without a developer
-const CASE_ST = { rm: 'Waiting for Regional Manager', president: 'Waiting for President', money: 'Waiting for Finance (money received)', dept: 'Waiting for department', work: 'In progress',
-  visit: 'Waiting for RMD site visit', verify: 'Waiting for Regional Manager (verify report)', finance: 'Waiting for Finance (check expenses)', share: 'Donor report to share',
+const CASE_ST = { rm: 'Waiting for Regional Manager', president: 'Waiting for President', money: 'Waiting for Finance (verify the receipt)', dept: 'Waiting for department', work: 'In progress',
+  visit: 'Waiting for RMD site visit', verify: 'Waiting for Regional Manager (verify report)', finance: 'Waiting for Finance (check expenses)', share: 'Donor report and close',
   closed: 'Completed', back: 'Sent back for correction', rejected: 'Rejected' };
-const CASE_STEPS = [['new', 'Intake'], ['rm', 'Approval'], ['money', 'Money received'], ['dept', 'Accepted'], ['work', 'Execution'], ['visit', 'Site visit'], ['verify', 'Verified'], ['finance', 'Finance check'], ['share', 'Donor report'], ['closed', 'Closed']];
+/* six steps (asked 2026-12-08). c.flow === 2 marks a case on this path; an older case finishes on the path it started */
+const CASE_STEPS = [['new', 'Intake'], ['money', 'Money received'], ['rm', 'Approval'], ['dept', 'Accepted'], ['work', 'Execution'], ['share', 'Donor report & close']];
 const CASE_TEMPLATE = { health: ['Buy the medicines or supplies', 'Deliver to the beneficiaries', 'Collect bills and receipts', 'Take photos (with consent)'],
   wash: ['Survey the site', 'Install the water point', 'Test the water', 'Take photos (with consent)'],
   edu: ['Confirm the students or school', 'Pay fees or deliver items', 'Collect bills and receipts', 'Take photos (with consent)'],
@@ -5608,7 +5610,7 @@ function caseBoot() {
   if (!ME || CM.ready === ME.id) return; CM.ready = ME.id; CM.orole = ''; CM.dept = '';   // once per signed-in person
   if (!ERP) { CM.orole = { rm: 'regional_manager', president: 'president', finance: 'finance' }[ME.role] || ''; return; }
   Promise.all([erpSb.rpc('donor_caps'), erpSb.from('core_departments').select('code,name').eq('active', true).order('name')]).then(([a, b]) => {
-    if (a.data) { CM.orole = a.data.orole || ''; CM.dept = a.data.dept || ''; }
+    if (a.data) { CM.orole = a.data.orole || ''; CM.dept = a.data.dept || ''; caseAuto().catch(() => {}); }
     if (b.data && b.data.length) CM.depts = b.data.map(d => [d.code, d.name]);
     buildChrome(); if (UI.view === 'cases') render();
   }).catch(() => { CM.ready = ''; });
@@ -5641,19 +5643,27 @@ const CASE_LVL = ['', 'Reminder', 'Overdue', 'Overdue · with Regional Manager',
 const CASE_HEAD = /^(hod|finance_hod|director|manager_hr)$/;   // who may accept a case for their own department (the server checks the same)
 /* who acts now, what they do, and what comes after: shown on every open case so nobody has to ask */
 function caseWho(c) {
-  const dep = caseDept(c), big = c.amount > CASE_LIMIT;
+  const dep = caseDept(c), big = c.amount > CASE_LIMIT, f2 = c.flow === 2, accept = 'the ' + dep + ' department accepts the case and assigns an officer';
   return ({
-    rm: ['the Regional Manager', big ? 'They recommend the case to the President, send it back or reject it.' : 'They approve the case, send it back or reject it.', big ? 'the President approves' : 'Finance confirms the money is received'],
-    president: ['the President', 'They approve the case, send it back or reject it.', 'Finance confirms the money is received'],
-    money: ['Finance', 'They confirm the money is received. ' + (c.receipt ? 'The receipt must be verified in Donations first.' : 'The pledge must be fully paid first.'), 'the ' + dep + ' department accepts the case and assigns an officer'],
+    rm: ['the Regional Manager', big ? 'They recommend the case to the President, send it back or reject it.' : 'They approve the case, send it back or reject it.', big ? 'the President approves' : f2 ? accept : 'Finance confirms the money is received'],
+    president: ['the President', 'They approve the case, send it back or reject it.', f2 ? accept : 'Finance confirms the money is received'],
+    money: ['Finance', c.receipt ? 'They verify the receipt in Donations. That is the only money check: the case then moves on by itself.' : 'They confirm the money is received. The pledge must be fully paid first.', f2 ? 'the Regional Manager approves' : accept],
     dept: ['the ' + dep + ' department (its Head, Director or Manager)', 'They accept the case and choose the officer who will do the work.', 'the officer does the work'],
-    work: [c.officerName ? 'the officer, ' + c.officerName : 'the officer', 'They tick every task, add the expenses with bills and the beneficiaries, then submit the report.', 'the Manager RMD checks the work (site visit)'],
+    work: [c.officerName ? 'the officer, ' + c.officerName : 'the officer', 'They tick every task, add the expenses with bills, the beneficiaries and the evidence, then submit the report.', 'the Manager RMD shares the Donor Report and closes the case'],
     visit: ['the Manager RMD', 'They check the work (site visit). The officer who did the work cannot do this check.', 'the Regional Manager verifies the report'],
     verify: ['the Regional Manager', 'They verify the report, or return it to the officer.', 'Finance checks the expenses'],
     finance: ['Finance', 'They check the expenses, or return the case to the officer.', 'the Manager RMD shares the Donor Report and closes the case'],
-    share: ['the Manager RMD', 'They share the Donor Report with the donor and close the case.', ''],
+    share: ['the Manager RMD', 'They read the report and the evidence, share the Donor Report with the donor and close the case.', ''],
     back: ['the Manager RMD', 'They correct the case and send it again.', 'the Regional Manager approves'],
   })[c.status] || null;
+}
+/* Money received passes by itself: Finance verified the receipt, so the case goes to the Regional Manager without a second confirmation.
+   Done as Finance (the server lets only Finance move this step); for anyone else the case simply waits for Finance. */
+async function caseAuto() {
+  if (!ME || !(caseSuper() || /^finance/.test(CM.orole))) return;
+  const L = (S.cases || []).filter(c => c.status === 'money' && c.flow === 2 && c.donationId && caseMoneyIn(c) >= c.amount && (caseSuper() || c.createdBy !== ME.email)); if (!L.length) return;
+  L.forEach(c => { caseLog(c, 'Money received', 'The receipt is verified by Finance'); c.status = 'rm'; c.since = new Date().toISOString(); });
+  await persist(); buildChrome(); if (UI.view === 'cases') render();
 }
 /* is the next move mine? Nobody approves their own case; the officer who did the work does not verify it */
 function caseMine(c) {
@@ -5682,11 +5692,12 @@ function caseMissing(c) {
   const m = [], open = (c.tasks || []).filter(x => !x.done).map(x => x.id);
   if (open.length) m.push('tick task ' + open.join(', ') + ' (or report a blocker)');
   if (!(c.bens || []).length) m.push('add at least one beneficiary');
+  if (!(c.files || []).length && !(c.expenses || []).some(e => e.file)) m.push('attach the evidence: at least one bill, photo or document');
   const ne = c.fund === 'Zakat' ? (c.bens || []).filter(b => !b.eligible).map(b => b.name) : [];
   if (ne.length) m.push('Zakat: mark ' + ne.join(', ') + ' as eligible, or remove them');
   return m;
 }
-console.assert(caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1', done: true }], bens: [{ name: 'A', eligible: true }] }).length === 0 && caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1' }], bens: [{ name: 'A' }] }).length === 2 && caseMissing({ tasks: [], bens: [] }).length === 1, 'caseMissing');
+console.assert(caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1', done: true }], bens: [{ name: 'A', eligible: true }], files: [{}] }).length === 0 && caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1' }], bens: [{ name: 'A' }], expenses: [{ file: 'x' }] }).length === 2 && caseMissing({ tasks: [], bens: [] }).length === 2, 'caseMissing');
 let CASE_TYPED = { id: '', date: '', amt: '', items: '' };   // the report boxes of the open case, kept while the window is drawn again
 async function caseSave(c, action, remarks, next, msg) {
   if ($('#cd-date')) CASE_TYPED = { id: c.id, date: cVal('cd-date'), amt: cVal('cd-amt'), items: cVal('cd-items') };
@@ -5811,13 +5822,14 @@ async function caseSubmit(id) {
     plan: { budget: b || c.amount, type: cVal('c-dtype'), date: cVal('c-pdate'), bens: +cVal('c-pben').replace(/\D/g, '') || 0 },
     tasks: (tasks.length ? tasks : caseTemplate(purpose)).map((t, i) => { const old = (c.tasks || [])[i]; return { id: 'T' + (i + 1), title: t.slice(0, 120), done: !!(old && old.title === t && old.done) }; }) });
   closeModal();
-  await caseSave(c, id ? 'Corrected and resubmitted' : 'Case created', c.what, 'rm', `Case ${c.id} sent to the Regional Manager.`);
+  c.flow = 2; const paid = caseMoneyIn(c) >= c.amount;   // step 2 is Money received: already true when the receipt is verified
+  await caseSave(c, id ? 'Corrected and resubmitted' : 'Case created', c.what, paid ? 'rm' : 'money', paid ? `Case ${c.id}: the money is received. Sent to the Regional Manager.` : `Case ${c.id} waits for Finance to verify the ${c.receipt ? 'receipt' : 'pledge payment'}. Then it goes to the Regional Manager.`);
 }
 /* the case window: everything under the one ID */
 function caseOpen(id) {
   const c = caseById(id); if (!c) return;
   const d = donorById(c.donorId), mine = caseMine(c), spent = caseSpent(c), inn = caseMoneyIn(c), lv = caseLevel(c), work = c.status === 'work' && mine, who = caseOpenNow(c) ? caseWho(c) : null, typed = CASE_TYPED.id === c.id ? CASE_TYPED : {}, miss = work ? caseMissing(c) : [];
-  const at = CASE_STEPS.findIndex(s => s[0] === (c.status === 'president' ? 'rm' : c.status)), pos = c.status === 'back' || c.status === 'rejected' ? 0 : at;
+  const at = CASE_STEPS.findIndex(s => s[0] === (c.status === 'president' ? 'rm' : ['visit', 'verify', 'finance'].includes(c.status) ? 'work' : c.status)), pos = c.status === 'back' || c.status === 'rejected' ? 0 : at;
   const steps = `<ol style="display:flex;gap:4px;list-style:none;padding:0;margin:14px 0;overflow:auto">${CASE_STEPS.map(([k, l], i) => `<li style="flex:1;min-width:64px;text-align:center;font-size:var(--jz-fs-help, 12px);color:var(--text-2)"><div style="height:6px;border-radius:4px;margin-bottom:5px;background:${i < pos || c.status === 'closed' ? 'var(--ok,#1E9A5A)' : i === pos ? 'var(--brand-600,#0B4A9F)' : 'var(--line,#E2E8F0)'}"></div>${i + 1}. ${esc(l)}</li>`).join('')}</ol>`;
   const btn = (act, label, cls, extra) => `<button class="btn ${cls || 'btn-ghost'}" data-act="${act}" data-id="${esc(c.id)}" ${extra || ''}>${label}</button>`;
   let act = '';
@@ -5831,11 +5843,13 @@ function caseOpen(id) {
     if (s === 'visit') act = `<select class="select" id="ca-visit" aria-label="Site visit" style="max-width:220px">${cOpt([['Yes', 'Site visit conducted'], ['No', 'No site visit']])}</select>` + btn('case-do', 'Satisfactory: send to Regional Manager', 'btn-success', 'data-do="visit"') + btn('case-do', 'Not satisfactory: return to officer', '', 'data-do="return"');
     if (s === 'verify') act = btn('case-do', 'Verify report', 'btn-success', 'data-do="verify"') + btn('case-do', 'Return to officer', '', 'data-do="return"');
     if (s === 'finance') act = btn('case-do', 'Expenses checked', 'btn-success', 'data-do="finance"') + btn('case-do', 'Return to officer', '', 'data-do="return"');
-    if (s === 'share') act = `<select class="select" id="ca-type" aria-label="Report type" style="max-width:170px">${cOpt(['Written Report', 'Photos', 'Video', 'All'])}</select><select class="select" id="ca-via" aria-label="Shared via" style="max-width:150px">${cOpt(['WhatsApp', 'Email', 'Hard Copy'])}</select>${c.restricted ? `<select class="select" id="ca-int" aria-label="Used as intended" style="max-width:210px">${cOpt([['1', 'Spent as the donor intended'], ['', 'Not as intended']])}</select>` : ''}` + btn('case-do', 'Report shared: close the case', 'btn-success', 'data-do="close"');
+    if (s === 'share') act = `<select class="select" id="ca-type" aria-label="Report type" style="max-width:170px">${cOpt(['Written Report', 'Photos', 'Video', 'All'])}</select><select class="select" id="ca-via" aria-label="Shared via" style="max-width:150px">${cOpt(['WhatsApp', 'Email', 'Hard Copy'])}</select>${c.restricted ? `<select class="select" id="ca-int" aria-label="Used as intended" style="max-width:210px">${cOpt([['1', 'Spent as the donor intended'], ['', 'Not as intended']])}</select>` : ''}` + btn('case-do', 'Report shared: close the case', 'btn-success', 'data-do="close"') + btn('case-do', 'Return to officer', '', 'data-do="return"');
   }
   const inp = (i, ph, w, more) => `<input class="input" id="${i}" placeholder="${ph}" aria-label="${ph}" style="max-width:${w}px" ${more || 'maxlength="80"'}>`;
   const exp = c.expenses || [], bens = c.bens || [], cmp = c.complaints || [];
-  const zak = c.fund === 'Zakat';
+  const zak = c.fund === 'Zakat', evi = c.files || [];
+  // all the evidence of the work is attached here, in Execution (photos, delivery lists, letters); everyone on the case can open it
+  const EVI = evi.length || work ? `<div style="margin:0 0 10px"><b class="small">Evidence (${evi.length})</b>${evi.map(e => `<div class="cell-actions" style="justify-content:flex-start;margin-top:4px"><button class="btn btn-ghost btn-sm" data-act="case-file" data-path="${esc(e.file)}">${esc(e.title || 'Open')}</button><span class="muted small">${fmtDate(e.at)} · ${esc(e.name || '')}</span>${work ? btn('case-del', 'Remove', 'btn-ghost btn-sm', `data-k="file" data-x="${esc(e.id)}" style="color:var(--danger)"`) : ''}</div>`).join('')}${work ? `<div class="cell-actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:6px">${inp('ce-title', 'What this shows (e.g. delivery photo)', 240)}<input type="file" id="ce-file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Evidence photo or PDF" style="max-width:210px">${btn('case-evi', 'Add evidence', 'btn-primary btn-sm')}</div><p class="hint">Photos (with consent), delivery lists and letters: a photo or PDF of at most 5 MB each.</p>` : ''}</div>` : '';
   openModal({ title: `Case ${c.id}`, size: 'lg',
     body: `<div class="d-head"><span class="avatar">${esc(initials(donorName(d)))}</span><div><h3>${esc(donorName(d))}</h3><div class="muted small">${esc(c.fund || '')} · ${esc(c.programme || '')} · ${esc(c.region || 'Islamabad')}${c.location ? ' · ' + esc(c.location) : ''} · ${esc(c.purpose || '')}${c.restricted ? ' · Restricted' : ''}</div><div class="muted small">${c.receipt ? 'Receipt ' + esc(c.receipt) : 'Pledge ' + esc(c.pledgeId)}${c.wo ? ' · W.O. ' + esc(c.wo) : ''}${c.ref ? ' · C/O ' + esc(c.ref) : ''} · ${esc(c.frequency || '')} · ${esc(c.mode || '')}</div></div><div style="margin-left:auto;text-align:right">${caseBadge(c)}${lv ? `<div style="margin-top:4px"><span class="badge ${lv > 1 ? 'b-bad' : 'b-warn'}">${esc(CASE_LVL[lv])}</span></div>` : ''}</div></div>
       ${steps}
@@ -5853,7 +5867,7 @@ function caseOpen(id) {
       <h4 class="sec-title">Beneficiaries (${bens.length})</h4>
       ${bens.length ? `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Name</th><th>Father's name</th><th>CNIC / B-Form</th><th>Contact</th><th>Address</th>${zak ? '<th>Zakat eligible</th>' : ''}<th>Photo consent</th>${work ? '<th></th>' : ''}</tr></thead><tbody>${bens.map(b => `<tr><td>${esc(b.name)}</td><td>${esc(b.father)}</td><td class="mono">•••••-•••••${esc(b.cnic4 || '')}</td><td>${esc(b.contact || '')}</td><td class="small">${esc(b.address || '')}</td>${zak ? `<td>${b.eligible ? 'Yes' : work ? btn('case-elig', 'No · mark eligible', 'btn-ghost btn-sm', `data-x="${esc(b.id)}"`) : 'No'}</td>` : ''}<td>${b.consent ? 'Yes' : 'No'}</td>${work ? `<td>${btn('case-del', 'Remove', 'btn-ghost btn-sm', `data-k="ben" data-x="${esc(b.id)}" style="color:var(--danger)"`)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="hint">No beneficiary recorded yet.</p>'}
       ${work ? `<div class="cell-actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${inp('cb-name', 'Name', 150)}${inp('cb-father', "Father's name", 150)}${inp('cb-cnic', 'CNIC or B-Form (13 digits)', 190, 'inputmode="numeric" maxlength="15"')}${inp('cb-contact', 'Contact number', 140, 'inputmode="tel" maxlength="15"')}${inp('cb-addr', 'Address', 220, 'maxlength="120"')}${zak ? '<label class="small"><input type="checkbox" id="cb-elig"> Zakat eligibility checked</label>' : ''}<label class="small"><input type="checkbox" id="cb-consent"> Photo consent (guardian for a child)</label>${btn('case-ben', 'Add beneficiary', 'btn-primary btn-sm')}</div><p class="hint">Only the last 4 digits of the CNIC are kept on screen; the full number is kept as a code that is used only to warn about duplicates. A wrong entry can be removed with <b>Remove</b>.${zak ? ' Zakat: only a person whose eligibility is checked can be added.' : ''}</p>
-        <h4 class="sec-title">Disbursement and report</h4>${miss.length ? `<div class="alert alert-warn" role="status" style="display:block"><b>Before you can submit:</b><ul style="margin:4px 0 0 18px">${miss.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '<p class="hint">Everything is ready. Fill the disbursement date and submit the report.</p>'}<div class="cell-actions" style="justify-content:flex-start;flex-wrap:wrap">${inp('cd-date', 'Disbursement date', 170, `type="date" max="${todayISO()}" value="${esc(typed.date || (c.disb || {}).date || '')}"`)}${inp('cd-amt', 'Amount disbursed (PKR)', 180, `inputmode="numeric" maxlength="12" value="${esc(typed.amt || (c.disb || {}).amount || '')}"`)}${inp('cd-items', 'Items delivered (in-kind)', 240, `maxlength="200" value="${esc(typed.items || (c.disb || {}).items || '')}"`)}${btn('case-do', 'Submit report to RMD', 'btn-success', 'data-do="submit"')}${btn('case-do', 'Report a blocker', '', 'data-do="blocker"')}</div>` : c.disb ? `<p class="hint">Disbursed ${fmtDate(c.disb.date)} · ${esc(money(c.disb.amount))}${c.disb.items ? ' · ' + esc(c.disb.items) : ''}</p>` : ''}
+        <h4 class="sec-title">Disbursement and report</h4>${EVI}${miss.length ? `<div class="alert alert-warn" role="status" style="display:block"><b>Before you can submit:</b><ul style="margin:4px 0 0 18px">${miss.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '<p class="hint">Everything is ready. Fill the disbursement date and submit the report.</p>'}<div class="cell-actions" style="justify-content:flex-start;flex-wrap:wrap">${inp('cd-date', 'Disbursement date', 170, `type="date" max="${todayISO()}" value="${esc(typed.date || (c.disb || {}).date || '')}"`)}${inp('cd-amt', 'Amount disbursed (PKR)', 180, `inputmode="numeric" maxlength="12" value="${esc(typed.amt || (c.disb || {}).amount || '')}"`)}${inp('cd-items', 'Items delivered (in-kind)', 240, `maxlength="200" value="${esc(typed.items || (c.disb || {}).items || '')}"`)}${btn('case-do', 'Submit report to RMD', 'btn-success', 'data-do="submit"')}${btn('case-do', 'Report a blocker', '', 'data-do="blocker"')}</div>` : c.disb ? `${EVI}<p class="hint">Disbursed ${fmtDate(c.disb.date)} · ${esc(money(c.disb.amount))}${c.disb.items ? ' · ' + esc(c.disb.items) : ''}</p>` : ''}
       ${c.visit ? `<p class="hint">Site visit: ${esc(c.visit.done)} · ${esc(c.visit.result)} · verified by ${esc(c.visit.name)} on ${fmtDate(c.visit.at)}</p>` : ''}
       ${c.report ? `<p class="hint">Donor report: ${esc(c.report.type)} shared via ${esc(c.report.via)} by ${esc(c.report.name)} on ${fmtDate(c.report.at)}${c.report.feedback ? ' · Donor feedback: ' + esc(c.report.feedback) : ''}</p>` : ''}
       <h4 class="sec-title">Complaints (${cmp.filter(x => x.open).length} open)</h4>
@@ -5876,14 +5890,14 @@ async function caseDo(c, what, t) {
   const own = what === 'complaint' || what === 'cclose' || what === 'reassign' || what === 'extend';
   if (!own && !caseMine(c)) { toast('This case is not waiting for you.', 'error'); return; }
   const say = async (title, label) => { const r = await ask({ title, message: `Case <b>${esc(c.id)}</b>`, ok: title, reason: true, reasonLabel: label || 'Remarks' }); return r.ok ? r.reason : null; };
-  const s = c.status, next0 = caseMoneyIn(c) >= c.amount ? 'dept' : 'money';
+  const s = c.status, f2 = c.flow === 2, next0 = f2 || caseMoneyIn(c) >= c.amount ? 'dept' : 'money';
   let r;
   if (what === 'approve') { const up = s === 'rm' && c.amount > CASE_LIMIT; if ((r = await say(up ? 'Recommend to President' : 'Approve')) == null) return;
     return caseSave(c, up ? 'Recommended' : 'Approved', r, up ? 'president' : next0, up ? 'Sent to the President.' : next0 === 'dept' ? 'Approved. The department has been told.' : 'Approved. Waiting for Finance to confirm the money.'); }
   if (what === 'back') { if ((r = await say(s === 'dept' ? 'Reject' : 'Send back', 'Reason')) == null) return; return caseSave(c, s === 'dept' ? 'Rejected by the department' : 'Sent back', r, 'back', 'Sent back to RMD.'); }
   if (what === 'reject') { if ((r = await say('Reject', 'Reason')) == null) return; return caseSave(c, 'Rejected', r, 'rejected', 'Case rejected.'); }
   if (what === 'money') { if (caseMoneyIn(c) < c.amount) { toast(c.receipt ? 'Verify the receipt in Donations first. The case opens when the money is verified.' : 'The pledge is not fully paid yet. Work stays locked until the money is received.', 'warn'); return; }
-    if ((r = await say('Confirm money received')) == null) return; return caseSave(c, 'Money received', r, 'dept', 'Money confirmed. The department has been told.'); }
+    if ((r = await say('Confirm money received')) == null) return; return caseSave(c, 'Money received', r, f2 ? 'rm' : 'dept', f2 ? 'Money confirmed. Sent to the Regional Manager.' : 'Money confirmed. The department has been told.'); }
   if (what === 'accept') { const em = cVal('ca-off'), u = Object.values(S.users || {}).find(x => x.email === em); if (!u) { toast('Please choose the officer.', 'error'); return; }
     if ((r = await say('Accept and assign')) == null) return; c.acceptH = Math.round(workHours(c.since) * 10) / 10; c.officer = u.email; c.officerName = u.name; return caseSave(c, 'Accepted · officer ' + u.name, r, 'work', 'Accepted and assigned.'); }
   if (what === 'ask') { if ((r = await say('Ask a question', 'Question')) == null) return; return caseSave(c, 'Question', r, '', 'Question saved in the case.'); }
@@ -5892,7 +5906,7 @@ async function caseDo(c, what, t) {
     { const m = caseMissing(c); if (!cVal('cd-date')) m.push('fill the disbursement date'); if (!(c.expenses || []).length && !cVal('cd-items')) m.push('add the expenses, or write the items delivered');
       if (m.length) { toast('Before you can submit: ' + m.join('; ') + '.', 'error'); return; } }
     const disb = { date: cVal('cd-date'), amount: +cVal('cd-amt').replace(/\D/g, '') || caseSpent(c), items: cVal('cd-items') };
-    if ((r = await say('Submit report to RMD')) == null) return; c.disb = disb; c.submittedAt = new Date().toISOString(); return caseSave(c, 'Report submitted', r, 'visit', 'Report sent to RMD.'); }
+    if ((r = await say('Submit report to RMD')) == null) return; c.disb = disb; c.submittedAt = new Date().toISOString(); return caseSave(c, 'Report submitted', r, 'share', 'Report sent. The Manager RMD shares the Donor Report and closes the case.'); }
   if (what === 'visit') { const done = cVal('ca-visit'); if ((r = await say('Site visit: satisfactory')) == null) return; c.visit = { done, result: 'Satisfactory', by: ME.email, name: ME.name, at: new Date().toISOString(), remarks: r }; return caseSave(c, 'Site visit · Satisfactory', r, 'verify', 'Sent to the Regional Manager.'); }
   if (what === 'return') { if ((r = await say('Return to officer', 'What must be corrected')) == null) return; return caseSave(c, 'Report returned', r, 'work', 'Returned to the officer.'); }
   if (what === 'verify') { if ((r = await say('Verify report')) == null) return; c.verifiedAt = new Date().toISOString(); return caseSave(c, 'Report verified', r, 'finance', 'Verified. Sent to Finance.'); }
@@ -5951,10 +5965,17 @@ Object.assign(ACT, {
     await caseSave(c, 'Beneficiary added', dup ? 'Duplicate warning shown: also in ' + dup.id : '', '', 'Beneficiary recorded.'); },
   // a wrong expense or beneficiary is removed by the person doing the work, with a reason; the timeline keeps what was removed
   'case-del': async t => { const c = caseById(t.dataset.id); if (!c || c.status !== 'work' || !caseMine(c)) return;
-    const isExp = t.dataset.k === 'exp', L = (isExp ? c.expenses : c.bens) || [], i = L.findIndex(x => x.id === t.dataset.x); if (i < 0) return;
-    const x = L[i], label = isExp ? `${x.what} · ${money(x.amount)}` : `${x.name} (CNIC ending ${x.cnic4 || ''})`;
-    const r = await ask({ title: isExp ? 'Remove expense' : 'Remove beneficiary', message: `Remove <b>${esc(label)}</b> from case <b>${esc(c.id)}</b>? The timeline keeps a note of it.`, ok: 'Remove', reason: true, reasonLabel: 'Reason' }); if (!r.ok) return;
-    L.splice(i, 1); await caseSave(c, (isExp ? 'Expense removed · ' : 'Beneficiary removed · ') + label, r.reason, '', 'Removed.'); },
+    const k = t.dataset.k, isExp = k === 'exp', isFile = k === 'file', L = (isExp ? c.expenses : isFile ? c.files : c.bens) || [], i = L.findIndex(x => x.id === t.dataset.x); if (i < 0) return;
+    const x = L[i], label = isExp ? `${x.what} · ${money(x.amount)}` : isFile ? (x.title || 'evidence') : `${x.name} (CNIC ending ${x.cnic4 || ''})`;
+    const r = await ask({ title: isExp ? 'Remove expense' : isFile ? 'Remove evidence' : 'Remove beneficiary', message: `Remove <b>${esc(label)}</b> from case <b>${esc(c.id)}</b>? The timeline keeps a note of it.`, ok: 'Remove', reason: true, reasonLabel: 'Reason' }); if (!r.ok) return;
+    L.splice(i, 1); await caseSave(c, (isExp ? 'Expense removed · ' : isFile ? 'Evidence removed · ' : 'Beneficiary removed · ') + label, r.reason, '', 'Removed.'); },
+  'case-evi': async t => { const c = caseById(t.dataset.id); if (!c || c.status !== 'work' || !caseMine(c)) return;
+    const title = cVal('ce-title'), fi = $('#ce-file'); if (!title) { toast('Write what the photo or document shows.', 'error'); return; }
+    if (!(fi && fi.files && fi.files[0])) { toast('Choose the photo or PDF.', 'error'); return; }
+    if ((c.files || []).length >= 30) { toast('A case holds at most 30 evidence files.', 'error'); return; }
+    busy(t, true, 'Saving…'); let file; try { file = await caseUpload(c, fi); } catch (e) { toast(String(e && e.message || 'The file could not be uploaded'), 'error'); return; } finally { busy(t, false); }
+    (c.files = c.files || []).push({ id: 'F' + Date.now().toString(36), at: new Date().toISOString(), by: ME.email, name: ME.name, title: title.slice(0, 80), file });
+    await caseSave(c, 'Evidence added', title, '', 'Evidence attached.'); },
   'case-elig': async t => { const c = caseById(t.dataset.id), b = c && (c.bens || []).find(x => x.id === t.dataset.x); if (!b || c.status !== 'work' || !caseMine(c)) return;
     const r = await ask({ title: 'Mark as zakat eligible', message: `Confirm that the zakat eligibility of <b>${esc(b.name)}</b> has been checked.`, ok: 'Mark eligible', reason: true, reasonLabel: 'How it was checked' }); if (!r.ok) return;
     b.eligible = true; await caseSave(c, 'Zakat eligibility checked · ' + b.name, r.reason, '', 'Marked eligible.'); },
