@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Donor Management — one of the Alkhidmat Foundation Islamabad portals. Built by erp/tools/build-donor.js from erp/src/donor-app.html.
      Scripts allowed: this page's own (by hash, refreshed by tools/csp-hash.js on deploy), config.js, ../akf-gate.js and pinned supabase-js. Data only to Supabase. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-jj1mzEUAmq8D1GtaAdAkNtxWHW2sLAaU93YIGxObAzE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-AZeSd9Z9F4CWYcySEvG0yHj3FqkaIZ0QTjTjNYLMGRw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
@@ -5646,9 +5646,10 @@ function caseMine(c) {
   switch (c.status) {
     case 'back': case 'share': return can('case.create');
     case 'visit': return can('case.create') && c.officer !== ME.email;
-    case 'rm': case 'verify': return ap && o === 'regional_manager' && !own;
-    case 'president': return ap && o === 'president' && !own;
-    case 'money': case 'finance': return ap && /^finance/.test(o) && !own;
+    // these steps belong to a role in approvals (People & access); the server checks the same (donor_case_guard)
+    case 'rm': case 'verify': return o === 'regional_manager' && !own;
+    case 'president': return o === 'president' && !own;
+    case 'money': case 'finance': return /^finance/.test(o) && !own;
     case 'dept': return ap && !!CM.dept && CM.dept === c.dept;
     case 'work': return c.officer === ME.email || (ap && !!CM.dept && CM.dept === c.dept);
   }
