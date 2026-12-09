@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-0RdwA2LA761RHAj8bY0F696D8U26dX08+HEqfXmNc50='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-eVI+sqqStv+5bKpNdNU8aHySbWdd+ydhn6MHH+kX6Eo='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4393,8 +4393,61 @@ function printNode(node,part1){
   if(part1){ const h=document.createElement("p"); h.style.cssText="font-weight:700;margin:6px 0"; h.textContent="Part 1 of 2: request and approvals, up to the final approval (for the payment file)"; const b=clone.querySelector(".modal-b"); if(b) b.prepend(h); }
   node.querySelectorAll("canvas").forEach((c,i)=>{ const cc=clone.querySelectorAll("canvas")[i]; if(cc){ const img=document.createElement("img"); img.src=c.toDataURL(); img.style.maxWidth="100%"; cc.replaceWith(img); } });
   root.innerHTML=""; root.appendChild(clone); document.body.classList.add("printing-area");
-  const done=()=>{ document.body.classList.remove("printing-area"); root.innerHTML=""; window.removeEventListener("afterprint",done); };
+  const t0=document.title, hd=node.querySelector(".modal-h .grow"); if(hd) document.title=printName(hd.innerText);
+  const done=()=>{ document.title=t0; document.body.classList.remove("printing-area"); root.innerHTML=""; window.removeEventListener("afterprint",done); };
   window.addEventListener("afterprint",done); setTimeout(()=>window.print(),30);
+}
+/* the name a printed page is saved under: says what the document is, and is safe as a file name */
+const printName=t=>String(t||"").replace(/[\\/:*?"<>|\n\r\t]+/g," ").replace(/\s+/g," ").trim().slice(0,120)||"Alkhidmat document";
+console.assert(printName("AKF-MR-2026-0023\nProcurement request: a/b")==="AKF-MR-2026-0023 Procurement request a b","printName");
+/* the largest zoom (1 down to 0.3) at which a part is at most one page tall: tall(z) = its height at zoom z, H = the page height */
+const fitPage=(tall,H)=>{ if(tall(1)<=H) return 1; let lo=.3,hi=1; for(let k=0;k<9;k++){ const z=(lo+hi)/2; if(tall(z)<=H) lo=z; else hi=z; } return lo; };
+console.assert(fitPage(()=>800,1000)===1&&Math.abs(fitPage(z=>2000*z*z,1000)-.707)<.01&&fitPage(()=>9e9,1000)===.3,"fitPage");
+/* A request prints from its own hidden frame that is exactly as wide as an A4 page, so what is measured is what is printed.
+   Part 1 (to the final approval, for the payment file) is shrunk until it fits ONE page.
+   The full form is part 1 on page 1 and everything after the approval on page 2: always two pages (asked 2026-12-09). */
+async function printReq(modal,part1,name){
+  if(!modal) return; const W=718,H=1036;   // A4 less 10 mm margins in CSS px, a little under 1047 for safety
+  const src=modal.querySelector(".modal-b"), head=modal.querySelector(".modal-h"); if(!src) return printNode(modal,part1);
+  const copy=()=>{ const c=src.cloneNode(true); src.querySelectorAll("canvas").forEach((cv,i)=>{ const cc=c.querySelectorAll("canvas")[i]; if(cc){ const im=document.createElement("img"); try{ im.src=cv.toDataURL(); }catch(e){} im.style.maxWidth="100%"; cc.replaceWith(im); } });
+    c.querySelectorAll(".no-print,.card-print,.close").forEach(n=>n.remove()); return c; };
+  const only2=el=>[...el.children].forEach(c=>{ if(c.matches(".p2,thead,.print-only")) return; if(c.querySelector(".p2")) only2(c); else c.remove(); });
+  const a=copy(); a.querySelectorAll(".p2").forEach(n=>n.remove()); const parts=[[a,part1?"Part 1 of 2: request and approvals, up to the final approval (for the payment file)":"Part 1 of 2: request and approvals, up to the final approval"]];
+  if(!part1){ const b=copy(); only2(b); parts.push([b,"Part 2 of 2: the steps after the final approval, and the approval log"]); }
+  const f=document.createElement("iframe"); f.setAttribute("aria-hidden","true"); f.tabIndex=-1; f.style.cssText="position:fixed;left:-10000px;top:0;border:0;width:"+W+"px;height:"+H+"px";
+  document.body.appendChild(f); const d=f.contentDocument;
+  d.open(); d.write("<!doctype html><html><head><meta charset=\"utf-8\"><title></title></head><body></body></html>"); d.close(); d.title=name;
+  [...document.documentElement.attributes].forEach(x=>d.documentElement.setAttribute(x.name,x.value)); d.body.className=document.body.className+" printing-area";
+  /* the page's own styles; the print-only rules are repeated without their @media so the frame on screen lays out as paper does */
+  let css="", pr="", waits=[];
+  for(const sh of document.styleSheets){ const o=sh.ownerNode; if(!o||o.id==="no-frame") continue; let rules=[]; try{ rules=sh.cssRules; }catch(e){}
+    if(o.tagName==="LINK"){ const l=d.createElement("link"); l.rel="stylesheet"; l.href=o.href; waits.push(new Promise(r=>{ l.onload=l.onerror=r; setTimeout(r,3000); })); d.head.appendChild(l); }
+    for(const r of rules){ if(o.tagName!=="LINK") css+=r.cssText+"\n"; if(r.media&&/\bprint\b/.test(r.media.mediaText)) for(const q of r.cssRules) pr+=q.cssText+"\n"; } }
+  const st=d.createElement("style"); st.textContent=css+pr+
+    "@page{size:A4;margin:10mm}html,body{display:block!important;margin:0!important;padding:0!important;background:#fff!important;width:"+W+"px;height:auto!important;min-height:0!important;overflow:visible!important}"+
+    "#print-root{display:block!important}.pf{width:"+W+"px;overflow:hidden;break-after:page;page-break-after:always}.pf:last-child{break-after:auto;page-break-after:auto}"+
+    ".pf .modal{display:block;position:static;margin:0;padding:0;max-width:none;border-radius:0;transform:none}.pf .modal-h,.pf .modal-b{padding-left:0;padding-right:0}"+
+    ".pf .card,.pf tr,.pf .track{break-inside:auto}.pf .signs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important}"+
+    ".pf-part{font-weight:700;margin:2px 0}"+
+    /* paper needs no buttons, no second title and less air: the less it has to shrink, the bigger the letters stay */
+    ".pf .modal-h,.pf .btn:not(.id),.pf .iconbtn{display:none!important}.pf .modal-b{padding:0!important;gap:8px!important}.pf .split,.pf .stack{gap:8px!important}"+
+    ".pf .grid4{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important}.pf .kpi{padding:6px 8px!important;min-height:0!important}"+
+    ".pf .card-h{padding:6px 10px!important}.pf .card-b{padding:8px 10px!important}.pf .tbl th,.pf .tbl td{padding:4px 8px!important}"+
+    ".pf .qr img{width:76px!important;height:76px!important}.pf .timeline .ev{padding-top:2px!important;padding-bottom:2px!important}";
+  d.head.appendChild(st);
+  const root=d.createElement("div"); root.id="print-root"; d.body.appendChild(root);
+  const pages=parts.map(([body,label])=>{ const pg=d.createElement("div"); pg.className="pf"; const m=d.createElement("div"); m.className="modal";
+    if(head){ const h=head.cloneNode(true); h.querySelectorAll(".close").forEach(n=>n.remove()); m.appendChild(d.importNode(h,true)); }
+    const b=d.importNode(body,true); const t=d.createElement("p"); t.className="pf-part"; t.textContent=label; const ph=b.querySelector(".print-only"); if(ph) ph.after(t); else b.prepend(t);
+    m.appendChild(b); pg.appendChild(m); root.appendChild(pg); return [pg,m]; });
+  await Promise.all(waits); try{ await d.fonts.ready; }catch(e){}
+  await Promise.all([...d.images].map(i=>i.complete?0:new Promise(r=>{ i.onload=i.onerror=r; setTimeout(r,3000); })));
+  /* shrink each part until it is one page tall: a wider box at a smaller zoom keeps the page full width */
+  pages.forEach(([pg,m])=>{ const tall=z=>{ m.style.zoom=z; m.style.width=(W/z)+"px"; return pg.getBoundingClientRect().height; }; tall(fitPage(tall,H)); pg.style.height=H+"px"; });
+  const t0=document.title; document.title=name; let over=false;
+  const done=()=>{ if(over) return; over=true; document.title=t0; setTimeout(()=>f.remove(),500); };
+  f.contentWindow.addEventListener("afterprint",done); window.addEventListener("focus",()=>setTimeout(done,1500),{once:true});
+  f.contentWindow.focus(); f.contentWindow.print();
 }
 function printOpenArea(){
   const modals=document.querySelectorAll(".overlay .modal"); if(modals.length) return printNode(modals[modals.length-1]);
@@ -4619,8 +4672,8 @@ function TrackTable({req,state}){
       ${rows.map(r=>html`<tr class=${"tr-"+r.kind+(ai>=0&&r.i>ai?" p2":"")}><td data-l="#"><span class="tnum">${r.i+1}</span></td><td data-l="Step"><b>${r.s.label}</b></td><td data-l="Name">${r.name}</td><td data-l="Designation" class="muted">${r.desig||"—"}</td><td data-l="Date" class="nowrap">${r.at?fmtD(r.at):"—"}</td><td data-l="Remarks" class="sm">${r.remark||""}</td><td data-l="Status" class="c"><${Tag} tone=${tone[r.kind]}>${r.pill}</${Tag}></td></tr>`)}
     </tbody></table></div></div>`;
 }
-function Timeline({events,cut}){
-  return html`<div class="timeline">${events.map(e=>html`<div class=${"ev "+(/reject|cancel/i.test(e.action)?"bad":/confirm|approved|issued|received/i.test(e.action)?"ok":"")+(cut&&e.at>cut?" p2":"")}><time>${fmtDT(e.at)}</time><b>${e.action}</b><div class="who">${e.by} · ${ROLES[e.role]?ROLES[e.role].short:e.role}</div>${e.comment&&html`<div class="cm">${e.comment}</div>`}</div>`)}</div>`;
+function Timeline({events}){
+  return html`<div class="timeline">${events.map(e=>html`<div class=${"ev "+(/reject|cancel/i.test(e.action)?"bad":/confirm|approved|issued|received/i.test(e.action)?"ok":"")}><time>${fmtDT(e.at)}</time><b>${e.action}</b><div class="who">${e.by} · ${ROLES[e.role]?ROLES[e.role].short:e.role}</div>${e.comment&&html`<div class="cm">${e.comment}</div>`}</div>`)}</div>`;
 }
 
 /* a file over the limit: photos are made smaller automatically (AKF_shrinkImage in akf-desk.js); PDF and Word come back unchanged */
@@ -5211,7 +5264,7 @@ function RequestModal({req,state,user,A,onClose,openDoc,readOnly}){
   const cancelable=!readOnly&&isHodOwner&&req.status==="active"&&req.stage==="submitted";
 
   return html`<${Modal} title=${html`<span class="id">${req.id}</span>`} sub=${`${req.type==="procurement"?"Procurement request":"Store issue request"} · ${req.dept} · ${req.requester}`} onClose=${onClose}
-    footer=${html`<${Tag} tone=${statusTone(req)} dot>${statusLabel(req)}</${Tag}>${escalated&&html`<${Tag} tone="bad"><${Icon} name="alert" cls="icon" style="width:12px"/>Pending ${Math.round(hoursSince(req.timeline[req.timeline.length-1].at))}h · escalated (${escHours(req)}h rule)</${Tag}>`}<span class="grow"/>${cancelable&&html`<button class="btn btn-ghost btn-sm" onClick=${()=>{ if(confirm("Cancel this request?")) {A.cancel(req.id,"Cancelled by requester");onClose();} }}>Cancel request</button>`}${apAt&&html`<button class="btn btn-ghost btn-sm" title="Part 1: the request and its approvals, up to the final approval. Attach it to the payment file." onClick=${e=>printNode(e.target.closest(".modal"),true)}><${Icon} name="print"/>Print to final approval</button>`}<button class="btn btn-ghost btn-sm" title="Part 2: the full form, every step" onClick=${printOpenArea}><${Icon} name="print"/>Print full</button>`}>
+    footer=${html`<${Tag} tone=${statusTone(req)} dot>${statusLabel(req)}</${Tag}>${escalated&&html`<${Tag} tone="bad"><${Icon} name="alert" cls="icon" style="width:12px"/>Pending ${Math.round(hoursSince(req.timeline[req.timeline.length-1].at))}h · escalated (${escHours(req)}h rule)</${Tag}>`}<span class="grow"/>${cancelable&&html`<button class="btn btn-ghost btn-sm" onClick=${()=>{ if(confirm("Cancel this request?")) {A.cancel(req.id,"Cancelled by requester");onClose();} }}>Cancel request</button>`}${apAt&&html`<button class="btn btn-ghost btn-sm" title="Part 1: the request and its approvals, up to the final approval. Attach it to the payment file." onClick=${e=>printReq(e.target.closest(".modal"),true,printName(`${req.id} ${req.type==="procurement"?"Purchase requisition":"Store requisition"} - Part 1 approvals for payment`))}><${Icon} name="print"/>Print to final approval</button>`}<button class="btn btn-ghost btn-sm" title="The full form on two pages: the approvals, then every later step" onClick=${e=>printReq(e.target.closest(".modal"),false,printName(`${req.id} ${req.type==="procurement"?"Purchase requisition":"Store requisition"} - Full form`))}><${Icon} name="print"/>Print full</button>`}>
     <div class="print-only"><${DocHeader} title=${req.type==="procurement"?"Purchase requisition":"Store requisition"} sub=${`${req.dept} · ${req.requester} · ${fmtDT(req.createdAt)}`} id=${req.id}/></div>
     ${can&&!sigOf(state.users.find(u=>u.id===user.id))&&html`<div class="notice notice-warn no-print"><${Icon} name="pen"/><span>You have no signature on file. Use <b>Add signature</b> (sidebar or your name at the top) to draw it or upload a photo of your paper signature — it prints on every document you approve.</span></div>`}
     ${req.status==="rejected"&&html`<div class="notice notice-bad"><${Icon} name="x"/><span><b>Rejected.</b> ${(req.timeline[req.timeline.length-1]||{}).comment||""}</span></div>`}
@@ -5232,7 +5285,7 @@ function RequestModal({req,state,user,A,onClose,openDoc,readOnly}){
         ${po&&html`<div class="p2"><${PaymentSummary} po=${po} state=${state} openDoc=${openDoc}/></div>`}
         <${ApprovalSigns} req=${req} state=${state}/>
       </div>
-      <div class="stack"><div class="row between"><b>Approval log</b><span class="xs faint">${req.timeline.length} entries</span></div><${Timeline} events=${req.timeline} cut=${apAt}/><div data-akf-remarks=${req.id}></div>
+      <div class="stack"><div class="stack p2"><div class="row between"><b>Approval log</b><span class="xs faint">${req.timeline.length} entries</span></div><${Timeline} events=${req.timeline}/></div><div data-akf-remarks=${req.id}></div>
         <${QR} text=${trackUrl(req.id)} caption=${"Scan to track · "+req.id}/></div>
     </div>
   <//>`;
@@ -5467,9 +5520,10 @@ function SignBox({state,userId,name,designation,role,label,at}){
   return html`<div class="signbox"><div class="sigimg">${sigOf(u)?html`<img src=${sigOf(u)} alt=${"Signature of "+(u.name||name)}/>`:html`<span class="faint xs">${at?"(e-signed)":"signature"}</span>`}</div><b>${(u&&u.name)||name||" "}</b><span>${(u&&u.designation)||designation||(role&&ROLES[role]?ROLES[role].label:"")}</span><span class="xs faint">${label||""}${at?" · "+fmtD(at):""}</span></div>`;
 }
 function ApprovalSigns({req,state}){
-  const ev=flowOf(req).map(s=>({s,e:[...req.timeline].reverse().find(t=>t.stage===s.key&&t.role!=="super"&&!/reject|sent back|cancel|amend/i.test(t.action)&&(t.role===s.owner||s.owner==="hod"||s.key==="committee"||(s.key==="approved"&&!!SETTINGS.actingApprover&&t.role===SETTINGS.actingApprover)))})).filter(x=>x.e&&(x.s.kind==="approval"||["submitted","committee"].includes(x.s.key)));
+  const ai=flowOf(req).findIndex(s=>s.key==="approved");   // a signature after the final approval prints in part 2
+  const ev=flowOf(req).map((s,i)=>({s,late:ai>=0&&i>ai,e:[...req.timeline].reverse().find(t=>t.stage===s.key&&t.role!=="super"&&!/reject|sent back|cancel|amend/i.test(t.action)&&(t.role===s.owner||s.owner==="hod"||s.key==="committee"||(s.key==="approved"&&!!SETTINGS.actingApprover&&t.role===SETTINGS.actingApprover)))})).filter(x=>x.e&&(x.s.kind==="approval"||["submitted","committee"].includes(x.s.key)));
   if(!ev.length) return null;
-  return html`<div class="card" style="box-shadow:none"><div class="card-b"><b class="sm">Signatures</b><div class="signs" style="margin-top:8px">${ev.map(({s,e})=>html`<${SignBox} state=${state} userId=${e.uid} name=${e.by} designation=${e.desig} role=${e.role} label=${s.label} at=${e.at}/>`)}</div></div></div>`;
+  return html`<div class="card" style="box-shadow:none"><div class="card-b"><b class="sm">Signatures</b><div class="signs" style="margin-top:8px">${ev.map(({s,e,late})=>html`<div class=${late?"p2":""}><${SignBox} state=${state} userId=${e.uid} name=${e.by} designation=${e.desig} role=${e.role} label=${s.label} at=${e.at}/></div>`)}</div></div></div>`;
 }
 
 function GrnForm({req,po,onCancel,onSave}){
@@ -8688,7 +8742,7 @@ function VendorQuote({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-12-08 tasks";
+const BUILD="2026-12-09 tasks";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));
