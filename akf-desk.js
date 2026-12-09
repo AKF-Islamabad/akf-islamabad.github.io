@@ -348,13 +348,13 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     if (!me) return;
     if (!myPortals) myPortals = await portalsOnce();
     // each portal's own bell list (saved by that portal, 036) plus the live list of steps waiting for me (035)
-    const [live, saved, hr, hub, reads] = await Promise.all([sb.rpc("core_my_inbox"), sb.rpc("core_bell_all"), sb.rpc("hr_inbox"), sb.rpc("hub_inbox"), sb.rpc("core_inbox_reads")]);   // HR keeps its own list (portals/hr.sql)
+    const [live, saved, hr, hub, reads, nm] = await Promise.all([sb.rpc("core_my_inbox"), sb.rpc("core_bell_all"), sb.rpc("hr_inbox"), sb.rpc("hub_inbox"), sb.rpc("core_inbox_reads"), sb.rpc("core_notif_mine", { p_seen: !!(panel && panel.isConnected) })]);   // HR keeps its own list (portals/hr.sql)
     if (live.error && saved.error) return;
     inboxLoaded = true;
     if (!hr.error && Array.isArray(hr.data)) live.data = (Array.isArray(live.data) ? live.data : []).concat(hr.data);
     if (!hub.error && Array.isArray(hub.data)) live.data = (Array.isArray(live.data) ? live.data : []).concat(hub.data);   // the Request Hub keeps its own list too (portals/reqhub.sql)
     const has = k => !myPortals || myPortals.some(p => p.key === k), keys = new Set(), all = [];
-    (Array.isArray(saved.data) ? saved.data : []).forEach(b => (b.items || []).forEach(n => { if (n && n.key && !keys.has(n.key)) { keys.add(n.key); all.push({ ...n, portal: b.portal, at: n.at || b.at }); } }));
+    (Array.isArray(saved.data) ? saved.data : []).forEach(b => (b.items || []).forEach(n => { if (n && n.key && !keys.has(n.key)) { keys.add(n.key); all.push({ ...n, portal: b.portal, at: n.at || b.at, own: !!n.at }); } }));   // own: the row has its own time (b.at is only when the list was saved)
     (Array.isArray(live.data) ? live.data : []).forEach(n => { if (n && n.key && !keys.has(n.key)) { keys.add(n.key); all.push(n); } });
     const rd = store.get("akf-inread-" + me.id, {}), seen = new Map(), lowLive = all.some(n => /^low\|/.test(n.key));
     if (!reads.error && Array.isArray(reads.data)) reads.data.forEach(k => { rd[k] = rd[k] || 1; });   // read on another device (071)
@@ -368,11 +368,66 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     });
     // newest first, whatever portal or kind it is (asked 2026-11-11); items without a time go last
     const ts = n => Date.parse(n.at) || 0; inbox.sort((x, y) => ts(y) - ts(x));
+    // the database's record (072): due time and escalation of my steps, and the steps escalated to me. Bell open = seen.
+    srv = new Map(); const rec = !nm.error && nm.data || {};
+    (rec.mine || []).forEach(x => srv.set(x.k, x));
+    (rec.up || []).forEach(u => { if (has(u.portal)) inbox.push({ key: u.k, keys: [u.k], up: true, read: true, portal: u.portal, owner: u.owner, due: u.due, at: u.at, title: "Escalated: follow up · " + u.ref, body: "Waiting for " + u.owner, open: "#track=" + u.ref }); });
+    inbox.forEach(n => { n.f = facts(n); });
     const cur = here();
     // pushed: the server sends these to this device itself (071), so a page in the background does not ring them twice
     ring(inbox.filter(n => n.portal !== cur && !n.read).map(n => ({ key: n.key, title: n.title, body: n.body, url: linkOf(n), pushed: saved && /^(td|hub|my\|hub)\|/.test(n.key) })));
-    document.dispatchEvent(new CustomEvent("akf-inbox", { detail: { count: inbox.filter(n => !n.read).length } }));
+    tell();
     if (panel && panel.isConnected) drawPanel();
+  }
+
+  /* ---------- Smart Notification Standard, phase 1 (docs/superpowers/specs/2026-12-09-smart-notification-standard.md) ----------
+     Every row gets a tab, a type, a due time and a state, so the bell can sort by due time and group the same work.
+     shortcut: type, time limit and due time are worked out here from the row's key, in clock hours; phase 2 moves them
+     into the database (SLA table, working hours, escalation). */
+  const pkDay = t => new Date(t + 5 * 36e5).toISOString().slice(0, 10), pkAt = (d, h) => Date.parse(d + "T" + h + ":00:00+05:00");   // Pakistan time, no summer time
+  // [key pattern, type, hours allowed, name of one, button]
+  const KINDS = [[/^fc\|/, "checklist", 0, "daily checklist", "Open to check"], [/^(fr\||td\|fleet\|)/, "fleet", 24, "vehicle request", "Open to approve"],
+    [/^hr\|/, "hr", 24, "HR approval", "Open to approve"], [/^(tov|tdt|tnew)\|/, "task", 72, "task", "Open task"], [/^(trv|tap)\|/, "review", 72, "task review", "Open to review"],
+    [/^td\|/, "", 48, "approval", "Open to approve"]];
+  function facts(n) {
+    const now = Date.now(), k = String(n.key || ""), K = KINDS.find(x => x[0].test(k)) || [0, "", 48, "item", "Open"];
+    const t = n.own === false ? 0 : Date.parse(n.at) || 0, pn = (myPortals && (myPortals.find(p => p.key === n.portal) || {}).name) || n.portal || "";
+    const esc = /^(\d+)h escalation/.exec(n.title || ""), w = esc && /^Waiting for (.+?) for (\d+)h/.exec(n.body || "");
+    const f = { tab: n.mine || esc ? "wait" : kindOf(n) === "act" ? "act" : "info", type: (K[1] || "p") + "|" + (n.portal || ""), one: K[1] ? K[3] : (pn + " " + K[3]).trim(), btn: K[4],
+      esc: !!esc, since: /^(tov|tdt)\|/.test(k) ? 0 : t, owner: n.mine ? String(n.body || "").replace(/^(Pending |Waiting for: )/, "") : w ? w[1] : "" };
+    if (w) { f.since = now - w[2] * 36e5; f.due = f.since + esc[1] * 36e5; }
+    else if (f.tab === "act") f.due = K[1] === "checklist" ? pkAt(/^\d{4}-\d\d-\d\d$/.test(n.body || "") ? n.body : pkDay(t || now), 18)
+      : /^tov\|/.test(k) && t ? t : t && !/^tdt\|/.test(k) ? t + K[2] * 36e5 : (f.allDay = true, pkAt(pkDay(now), 23) + 3599e3);   // no time of its own, or a task due today: by the end of today
+    const sv = srv.get(k) || srv.get(k.replace(/\|$/, ""));
+    if (n.up) Object.assign(f, { owner: n.owner, type: "up|" + n.portal, one: ("escalated " + pn + " step").replace("  ", " "), btn: "View", esc: true, since: t, due: Date.parse(n.due) || now });
+    else if (sv && f.tab === "act") { f.due = Date.parse(sv.due) || f.due; f.allDay = false; f.esc = sv.esc > 0; }
+    f.state = f.tab === "info" ? "info" : !f.due ? "ok" : f.due < now ? "late" : pkDay(f.due) === pkDay(now) ? "today" : "ok";
+    return f;
+  }
+  const span = ms => { const h = Math.floor(ms / 36e5), d = Math.floor(h / 24); return d ? d + (d > 1 ? " days" : " day") + (h % 24 ? " " + h % 24 + " h" : "") : h ? h + " h" : Math.max(1, Math.round(ms / 6e4)) + " min"; };
+  const dueText = f => !f.due ? "" : f.state === "late" ? "Overdue by " + span(Date.now() - f.due)
+    : f.state === "today" ? "Due today" + (f.allDay ? "" : " " + new Date(f.due).toLocaleTimeString("en-US", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit" }))
+    : "Due " + new Date(f.due).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", weekday: "short", day: "numeric", month: "short" });
+  // the bell number is "my action" only; overdue and escalated ride along for the strip
+  function counts() { const a = inbox.filter(n => n.f && n.f.tab === "act"), late = a.filter(n => n.f.state === "late").length;
+    return { count: a.length, overdue: late, today: late + a.filter(n => n.f.state === "today").length, escalated: inbox.filter(n => n.f && n.f.esc).length }; }
+  let strip = null, srv = new Map();
+  function tell() {
+    const c = counts(); document.dispatchEvent(new CustomEvent("akf-inbox", { detail: c }));
+    // "My pending today 3 · Overdue 1 · Escalated 0" beside the bell, on the main page and in every portal; red while anything is overdue
+    const bell = document.querySelector(".jz-ts-bell, .jz-bell"); if (!bell || !me) { if (strip) strip.remove(); return; }
+    addCss(); if (!strip) { strip = el("button", "akd-strip"); strip.type = "button"; strip.onclick = () => openInbox(document.querySelector(".jz-ts-bell, .jz-bell")); }
+    strip.className = "akd-strip" + (c.overdue ? " late" : ""); strip.replaceChildren(el("span", "", "My pending today "), el("b", "", String(c.today)), el("span", "", " · Overdue "), el("b", "", String(c.overdue)), el("span", "", " · Escalated "), el("b", "", String(c.escalated)));
+    strip.setAttribute("aria-label", `My pending today ${c.today}, overdue ${c.overdue}, escalated ${c.escalated}. Open notifications`);
+    if (strip.nextElementSibling !== bell) bell.before(strip);
+  }
+  // "Waiting for others": the requests I raised that are still on their way (013 core_my_today "mine"), asked when the bell opens
+  let mine = [], mineFor = "";
+  function loadMine() {
+    const id = me && me.id; if (!id) return;
+    sb.rpc("core_my_today").then(r => { if (r.error || !me || me.id !== id) return; mineFor = id;
+      mine = ((r.data && r.data.mine) || []).filter(m => m && m.ref && !m.back).map(m => { const n = { key: "mine|" + m.portal + "|" + m.ref, mine: true, portal: m.portal, title: String(m.title || "").includes(m.ref) ? m.title : [m.ref, m.title].filter(Boolean).join(" · "), body: m.sub || "", at: m.since, open: "#track=" + m.ref, read: true }; n.f = facts(n); return n; });
+      if (panel && panel.isConnected) drawPanel(); }).catch(() => {});
   }
   // only links inside this site: the portal's own address from core_my_portals, plus the record's page link
   function linkOf(n) {
@@ -400,32 +455,59 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   function panelKeys(e) { if (e.key === "Escape") { e.preventDefault(); const b = panel && panel._back; closePanel(); if (b && b.focus) b.focus(); } }
   function panelOut(e) { if (panel && !panel.contains(e.target) && !(panel._back && panel._back.contains(e.target))) closePanel(); }
   const ago = s => { const m = Math.round((Date.now() - Date.parse(s)) / 6e4); if (!isFinite(m)) return ""; if (m < 1) return "now"; if (m < 60) return m + " min"; const h = Math.round(m / 60); return h < 24 ? h + " h" : Math.round(h / 24) + " d"; };
+  let tab = "act"; const openG = new Set();
+  function card(n, small) {
+    const f = n.f, c = el("div", (small ? "akd-s " : "akd-c ") + f.state + (f.tab === "info" && n.read ? " read" : "")), now = Date.now();
+    const when = n.at && ago(n.at) ? (ago(n.at) === "now" ? "Just now" : ago(n.at) + " ago") : "";
+    const meta = f.tab === "info" ? [when] : [small ? "" : "Owner: " + (f.owner || "You"), dueText(f), f.since ? "Pending for " + span(now - f.since) : "", f.esc && f.tab === "act" && !n.up ? "Escalated" : ""];
+    const b = el("button", "akd-btn" + (f.tab === "act" && !small ? "" : " ghost"), f.tab === "act" && !small ? f.btn : "View"); b.type = "button"; b.onclick = () => go(n);
+    const t = el("div", "akd-t"); t.append(el("b", "", small ? String(n.title || "").split(" · ").pop() : n.title || "Notification"), n.body ? el("span", "akd-in-b", n.body) : "", el("span", "akd-m", meta.filter(Boolean).join(" · ")));
+    c.append(t, b); return c;
+  }
   function drawPanel() {
-    const list = el("div", "akd-in-list"), unread = inbox.filter(n => !n.read).length;
-    if (!inbox.length) list.append(el("p", "akd-in-empty", inboxLoaded ? "All clear. Nothing new for you." : "Loading your notifications…"));
-    // one list, newest on top (the inbox is already in that order); "Needs your action" is a label on the row
-    inbox.slice(0, 50).forEach(n => {
-      const r = el("button", "akd-in-row" + (n.read ? " read" : "")); r.type = "button";
-      const when = n.at && ago(n.at) ? (ago(n.at) === "now" ? "Just now" : ago(n.at) + " ago") : "";   // no portal name: the title says what it is (asked 2026-11-17)
-      r.append(el("b", "", n.title || "Notification"), n.body ? el("span", "akd-in-b", n.body) : "", el("span", "akd-in-p", [kindOf(n) === "act" ? "Waiting for you" : "", when].filter(Boolean).join(" · ")));
-      r.onclick = () => go(n); list.append(r);
+    const list = el("div", "akd-in-list"), all = inbox.concat(mineFor === (me && me.id) ? mine : []), of = t => all.filter(n => n.f && n.f.tab === t), c = counts();
+    const rows = of(tab), unread = tab === "info" ? rows.filter(n => !n.read) : [];
+    if (tab !== "info") rows.sort((x, y) => (x.f.due || 9e15) - (y.f.due || 9e15) || (x.f.since || 9e15) - (y.f.since || 9e15));   // by due time, overdue on top
+    if (!rows.length) list.append(el("p", "akd-in-empty", !inboxLoaded ? "Loading your notifications…" : tab === "act" ? "All clear. Nothing is waiting for you." : tab === "wait" ? "Nothing you raised is waiting for someone else." : "No news."));
+    // same type + same due day = one card with a count (My action only)
+    const groups = new Map(); if (tab === "act") rows.forEach(n => { const k = n.f.type + "|" + pkDay(n.f.due); groups.set(k, (groups.get(k) || []).concat(n)); });
+    const done = new Set(); let shown = 0;
+    rows.forEach(n => {
+      if (shown >= 50) return;
+      const k = n.f.type + "|" + pkDay(n.f.due || 0), g = groups.get(k);
+      if (!g || g.length < 2) { list.append(card(n)); shown++; return; }
+      if (done.has(k)) return; done.add(k); shown++;
+      const late = g.filter(x => x.f.state === "late").length, open = openG.has(k), box = el("div", "akd-c akd-g " + g[0].f.state), t = el("div", "akd-t");
+      t.append(el("b", "", g.length + " " + n.f.one + "s pending"), el("span", "akd-m", ["Owner: You", dueText(g[0].f), late && late < g.length ? late + " overdue" : ""].filter(Boolean).join(" · ")));
+      const x = el("button", "akd-btn", open ? "Collapse" : "Expand"); x.type = "button"; x.setAttribute("aria-expanded", String(open)); x.onclick = () => { open ? openG.delete(k) : openG.add(k); drawPanel(); };
+      box.append(t, x); if (open) { const sub = el("div", "akd-sub"); g.forEach(i => sub.append(card(i, true))); box.append(sub); }
+      list.append(box);
     });
-    if (inbox.length > 50) list.append(el("p", "akd-in-more", `+${inbox.length - 50} more — open the portal to see them all`));
-    const head = el("div", "akd-in-h"); head.append(el("b", "", unread ? `${unread} new` : "Notifications"));
-    if (unread) { const m = el("button", "akd-in-on", "Mark all as read"); m.type = "button"; m.onclick = () => { markRead(inbox); inbox.forEach(n => { n.read = true; }); document.dispatchEvent(new CustomEvent("akf-inbox", { detail: { count: 0 } })); drawPanel(); }; head.append(m); }
+    if (rows.length > 50) list.append(el("p", "akd-in-more", "More are waiting. Open the portal to see them all."));
+    const head = el("div", "akd-in-h"); head.append(el("b", "", c.overdue + " overdue · " + (c.today - c.overdue) + " due today · " + of("wait").length + " waiting for others"));
+    if (unread.length) { const m = el("button", "akd-in-on", "Mark all as read"); m.type = "button"; m.onclick = () => { markRead(unread); unread.forEach(n => { n.read = true; }); drawPanel(); }; head.append(m); }
     if (!("Notification" in window) || Notification.permission !== "granted") { const t = el("button", "akd-in-on", "🔕 Turn on alerts"); t.type = "button"; t.onclick = () => turnOn(); head.append(t); }
-    panel.replaceChildren(head, list);
+    const tabs = el("div", "akd-tabs"); tabs.setAttribute("role", "tablist");
+    [["act", "My action"], ["wait", "Waiting for others"], ["info", "Info"]].forEach(([k, name]) => {
+      const b = el("button", "akd-tab" + (tab === k ? " on" : ""), name), n = k === "info" ? of(k).filter(x => !x.read).length : of(k).length; b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(tab === k));
+      if (n) b.append(el("span", k === "act" ? "akd-in-n" : "akd-in-n0", String(n)));   // only "My action" carries the red number
+      b.onclick = () => { tab = k; drawPanel(); }; tabs.append(b);
+    });
+    panel.replaceChildren(head, tabs, list);
   }
   function openInbox(anchor) {
     if (panel) { closePanel(); return; }
     addCss(); panel = el("div", "akd-in"); panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "All notifications from every portal"); panel._back = anchor;
     const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
-    panel.style.top = Math.round(r ? r.bottom + 8 : 70) + "px";
+    const nb = document.querySelector(".akd-nb");   // the "notifications are blocked" bar must not cover the summary line
+    panel.style.top = Math.round(Math.max(r ? r.bottom : 62, nb ? nb.getBoundingClientRect().bottom : 0) + 8) + "px";
     panel.tabIndex = -1; document.body.append(panel); drawPanel(); panel.focus({ preventScroll: true });   // keyboard and screen readers land inside the list
     addEventListener("keydown", panelKeys, true); document.addEventListener("pointerdown", panelOut, true);
-    loadInbox().catch(() => {});
+    loadInbox().catch(() => {}); loadMine();
   }
   window.AKF_DESK.inbox = () => inbox;
+  window.AKF_DESK.counts = counts;   // { count: my action, overdue, today, escalated }
+  window.AKF_DESK.strip = () => { if (me) tell(); };   // a page that redraws its top bar asks for the strip again
   window.AKF_DESK.openInbox = openInbox;
 
   /* ---------- the sticky note ---------- */
@@ -441,7 +523,17 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
 .akd-in-empty{padding:18px;color:#4a5568;text-align:center}
 .akd-in-g{display:flex;align-items:center;gap:8px;width:100%;border:0;background:#F1F5FA;border-radius:8px;padding:8px 10px;margin:8px 0 2px;font:inherit;color:#0B3D75;text-align:left}.akd-in-g b{flex:1}
 .akd-in-n{background:#D23B3B;color:#fff;border-radius:99px;padding:1px 8px;font-size:12px;font-weight:700}.akd-in-n0{color:#5b6475;font-size:12px}
-.akd-in-row.read b{font-weight:600;color:#5b6475}.akd-in-more{margin:2px 10px 6px;font-size:12px;color:#5b6475}
+.akd-in-row.read b{font-weight:600;color:#5b6475}
+.akd-tabs{display:flex;border-bottom:1px solid rgba(128,128,128,.25)}.akd-tab{flex:1;border:0;border-bottom:3px solid transparent;background:none;padding:9px 4px;font:inherit;font-size:13px;font-weight:700;color:inherit;opacity:.75;cursor:pointer}
+.akd-tab.on{opacity:1;border-bottom-color:#F59323}.akd-tab:focus-visible,.akd-btn:focus-visible,.akd-strip:focus-visible{outline:2px solid #F59323;outline-offset:1px}.akd-tab span{margin-left:5px}
+.akd-c,.akd-s{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 4px;padding:10px 10px 10px 12px;border:1px solid rgba(128,128,128,.25);border-left:5px solid #9AA5B5;border-radius:10px}
+.akd-s{margin:4px 0;padding:7px 8px 7px 10px}.akd-sub{flex-basis:100%}.akd-t{flex:1;min-width:0;display:grid;gap:2px}.akd-t b{overflow-wrap:anywhere}.akd-m{font-size:12.5px;font-weight:600;opacity:.85}
+.akd-c.late,.akd-s.late{border-left-color:#D23B3B}.akd-c.today,.akd-s.today{border-left-color:#E0A800}.akd-c.ok,.akd-s.ok{border-left-color:#1E9E61}.late>.akd-t>.akd-m{color:#D23B3B;opacity:1}
+.akd-c.read b{font-weight:600;opacity:.75}
+.akd-btn{flex:none;border:1px solid #0060AE;background:#0060AE;color:#fff;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}.akd-btn.ghost{background:none;color:inherit;border-color:rgba(128,128,128,.5)}
+.akd-strip{flex:none;border:1px solid rgba(128,128,128,.4);background:rgba(255,255,255,.12);color:inherit;border-radius:99px;padding:5px 12px;margin:0 6px;font:600 12.5px/1.3 Manrope,"Segoe UI",system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.akd-strip.late{background:#D23B3B;border-color:#D23B3B;color:#fff}
+@media (max-width:820px){.akd-strip span{display:none}.akd-strip b+span+b::before,.akd-strip b+span+b+span+b::before{content:" · "}}.akd-in-more{margin:2px 10px 6px;font-size:12px;color:#5b6475}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .akd-in{background:#162033;color:#E8EDF5}:root:not([data-theme="light"]) .akd-in-h{border-color:#2A3650}:root:not([data-theme="light"]) .akd-in-row:hover{background:#20304A}:root:not([data-theme="light"]) .akd-in-b,:root:not([data-theme="light"]) .akd-in-row small,:root:not([data-theme="light"]) .akd-in-empty{color:#B7C2D3}:root:not([data-theme="light"]) .akd-in-p{color:#7FB2F0}:root:not([data-theme="light"]) .akd-in-g{background:#20304A;color:#CFE0F7}}
 :root[data-theme="dark"] .akd-in{background:#162033;color:#E8EDF5}:root[data-theme="dark"] .akd-in-h{border-color:#2A3650}:root[data-theme="dark"] .akd-in-row:hover{background:#20304A}:root[data-theme="dark"] .akd-in-b,:root[data-theme="dark"] .akd-in-row small,:root[data-theme="dark"] .akd-in-empty{color:#B7C2D3}:root[data-theme="dark"] .akd-in-p{color:#7FB2F0}:root[data-theme="dark"] .akd-in-g{background:#20304A;color:#CFE0F7}
 .akd-help{max-width:min(440px,calc(100vw - 32px));border:0;border-radius:14px;padding:20px 22px;font:14px/1.5 Manrope,"Segoe UI",system-ui,sans-serif;color:#1d2433;background:#fff;box-shadow:0 20px 50px -20px rgba(0,0,0,.5)}

@@ -52,9 +52,9 @@
     const bell = el("button", "jz-ts-search jz-ts-bell"); bell.type = "button"; bell.title = "All notifications"; bell.setAttribute("aria-label", "All notifications from every portal");
     const badge = el("span", "jz-ts-badge"); badge.hidden = true; bell.append(SVG(ICON.bell), badge);
     bell.addEventListener("click", () => window.AKF_DESK && AKF_DESK.openInbox && AKF_DESK.openInbox(bell));
-    const count = n => { badge.hidden = !n; badge.textContent = n > 99 ? "99+" : String(n); bell.setAttribute("aria-label", n + " notifications from every portal"); };
+    const count = n => { badge.hidden = !n; badge.textContent = n > 99 ? "99+" : String(n); bell.setAttribute("aria-label", n + " waiting for your action, from every portal"); };
     document.addEventListener("akf-inbox", e => count(e.detail.count || 0));
-    if (window.AKF_DESK && AKF_DESK.inbox) count(AKF_DESK.inbox().length);   // the list may have arrived before this strip
+    if (window.AKF_DESK && AKF_DESK.counts) { count(AKF_DESK.counts().count); setTimeout(AKF_DESK.strip); }   // the list may have arrived before this strip
     strip.append(menu, home, stripLinks, meBox, bell, find);
     document.body.prepend(rail); document.body.prepend(strip);
     // the strip's height (one or two rows of portal names): sticky page headers and the menu sit just below it
