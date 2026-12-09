@@ -415,8 +415,8 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   function tell() {
     const c = counts(); document.dispatchEvent(new CustomEvent("akf-inbox", { detail: c }));
     // "My pending today 3 · Overdue 1 · Escalated 0" beside the bell, on the main page and in every portal; red while anything is overdue
-    const bell = document.querySelector(".jz-ts-bell, .jz-bell"); if (!bell || !me) { if (strip) strip.remove(); return; }
-    addCss(); if (!strip) { strip = el("button", "akd-strip"); strip.type = "button"; strip.onclick = () => openInbox(document.querySelector(".jz-ts-bell, .jz-bell")); }
+    const bell = document.querySelector(".jz-ts-bell, .jz-bell, #bell-btn"); if (!bell || !me) { if (strip) strip.remove(); return; }
+    addCss(); if (!strip) { strip = el("button", "akd-strip"); strip.type = "button"; strip.onclick = () => openInbox(document.querySelector(".jz-ts-bell, .jz-bell, #bell-btn")); }
     strip.className = "akd-strip" + (c.overdue ? " late" : ""); strip.replaceChildren(el("span", "", "My pending today "), el("b", "", String(c.today)), el("span", "", " · Overdue "), el("b", "", String(c.overdue)), el("span", "", " · Escalated "), el("b", "", String(c.escalated)));
     strip.setAttribute("aria-label", `My pending today ${c.today}, overdue ${c.overdue}, escalated ${c.escalated}. Open notifications`);
     if (strip.nextElementSibling !== bell) bell.before(strip);
