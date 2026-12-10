@@ -425,9 +425,10 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     if (strip.nextElementSibling !== bell) bell.before(strip);
   }
   // "Waiting for others": the requests I raised that are still on their way (013 core_my_today "mine"), asked when the bell opens
-  let mine = [], mineFor = "";
+  let mine = [], mineFor = "", mineAt = 0;
   function loadMine() {
     const id = me && me.id; if (!id) return;
+    if (mineFor === id && Date.now() - mineAt < 12e4) return; mineAt = Date.now();   // a heavy question: at most once in 2 minutes
     sb.rpc("core_my_today").then(r => { if (r.error || !me || me.id !== id) return; mineFor = id;
       mine = ((r.data && r.data.mine) || []).filter(m => m && m.ref && !m.back).map(m => { const n = { key: "mine|" + m.portal + "|" + m.ref, mine: true, portal: m.portal, title: String(m.title || "").includes(m.ref) ? m.title : [m.ref, m.title].filter(Boolean).join(" · "), body: m.sub || "", at: m.since, open: "#track=" + m.ref, read: true }; n.f = facts(n); return n; });
       if (panel && panel.isConnected) drawPanel(); }).catch(() => {});
