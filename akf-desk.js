@@ -371,11 +371,11 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     // the database's record (072): due time and escalation of my steps, and the steps escalated to me. Bell open = seen.
     srv = new Map(); const rec = !nm.error && nm.data || {};
     (rec.mine || []).forEach(x => srv.set(x.k, x));
-    (rec.up || []).forEach(u => { if (has(u.portal)) inbox.push({ key: u.k, keys: [u.k], up: true, read: true, portal: u.portal, owner: u.owner, due: u.due, at: u.at, title: "Escalated: follow up · " + u.ref, body: "Waiting for " + u.owner, open: "#track=" + u.ref }); });
+    (rec.up || []).forEach(u => { if (has(u.portal)) inbox.push({ key: u.k, keys: [u.k], up: true, read: !!rd[u.k], portal: u.portal, owner: u.owner, due: u.due, at: u.at, title: "Escalated: follow up · " + u.ref, body: "Waiting for " + u.owner, open: "#track=" + u.ref }); });
     inbox.forEach(n => { n.f = facts(n); });
     const cur = here();
     // pushed: the server sends these to this device itself (071), so a page in the background does not ring them twice
-    ring(inbox.filter(n => n.portal !== cur && !n.read).map(n => ({ key: n.key, title: n.title, body: n.body, url: linkOf(n), pushed: saved && /^(td|hub|my\|hub)\|/.test(n.key) })));
+    ring(inbox.filter(n => n.portal !== cur && !n.read && !n.up).map(n => ({ key: n.key, title: n.title, body: n.body, url: linkOf(n), pushed: saved && /^(td|hub|my\|hub)\|/.test(n.key) })));
     tell();
     if (panel && panel.isConnected) drawPanel();
   }
@@ -401,6 +401,8 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     const sv = srv.get(k) || srv.get(k.replace(/\|$/, ""));
     if (n.up) Object.assign(f, { owner: n.owner, type: "up|" + n.portal, one: ("escalated " + pn + " step").replace("  ", " "), btn: "View", esc: true, since: t, due: Date.parse(n.due) || now });
     else if (sv && f.tab === "act") { f.due = Date.parse(sv.due) || f.due; f.allDay = false; f.esc = sv.esc > 0; }
+    // a daily checklist nobody checked for more than 7 days is "missed": it is news, not work that keeps the bell red for ever
+    if (K[1] === "checklist" && f.due && f.due < now - 7 * 864e5) { f.tab = "info"; f.missed = true; }
     f.state = f.tab === "info" ? "info" : !f.due ? "ok" : f.due < now ? "late" : pkDay(f.due) === pkDay(now) ? "today" : "ok";
     return f;
   }
@@ -410,7 +412,8 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     : "Due " + new Date(f.due).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", weekday: "short", day: "numeric", month: "short" });
   // the bell number is "my action" only; overdue and escalated ride along for the strip
   function counts() { const a = inbox.filter(n => n.f && n.f.tab === "act"), late = a.filter(n => n.f.state === "late").length;
-    return { count: a.length, overdue: late, today: late + a.filter(n => n.f.state === "today").length, escalated: inbox.filter(n => n.f && n.f.esc).length }; }
+    // count: not opened yet (the bell's red number, it drops when an item is opened); pending: everything still to do
+    return { count: a.filter(n => !n.read).length, pending: a.length, overdue: late, today: late + a.filter(n => n.f.state === "today").length, escalated: inbox.filter(n => n.f && n.f.esc).length }; }
   let strip = null, srv = new Map();
   function tell() {
     const c = counts(); document.dispatchEvent(new CustomEvent("akf-inbox", { detail: c }));
@@ -445,7 +448,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     if (keys.length) sb.rpc("core_inbox_mark", { p_keys: keys }).then(() => {}, () => {});
   }
   function go(n) {
-    markRead([n]);
+    markRead([n]); n.read = true; tell();   // opened: the bell number drops now; the item stays until it is done
     const url = linkOf(n), same = url.split("#")[0] === location.href.split("#")[0];
     closePanel();
     // Tasks opens #task= on the spot; the other portals read the link when the page loads
@@ -457,9 +460,9 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   const ago = s => { const m = Math.round((Date.now() - Date.parse(s)) / 6e4); if (!isFinite(m)) return ""; if (m < 1) return "now"; if (m < 60) return m + " min"; const h = Math.round(m / 60); return h < 24 ? h + " h" : Math.round(h / 24) + " d"; };
   let tab = "act"; const openG = new Set();
   function card(n, small) {
-    const f = n.f, c = el("div", (small ? "akd-s " : "akd-c ") + f.state + (f.tab === "info" && n.read ? " read" : "")), now = Date.now();
+    const f = n.f, c = el("div", (small ? "akd-s " : "akd-c ") + f.state + (n.read && f.tab !== "wait" ? " read" : "")), now = Date.now();
     const when = n.at && ago(n.at) ? (ago(n.at) === "now" ? "Just now" : ago(n.at) + " ago") : "";
-    const meta = f.tab === "info" ? [when] : [small ? "" : "Owner: " + (f.owner || "You"), dueText(f), f.since ? "Pending for " + span(now - f.since) : "", f.esc && f.tab === "act" && !n.up ? "Escalated" : ""];
+    const meta = f.tab === "info" ? [f.missed ? "Missed · not checked" : "", when] : [n.read && f.tab === "act" && !n.up ? "Opened · still pending" : "", small ? "" : "Owner: " + (f.owner || "You"), dueText(f), f.since ? "Pending for " + span(now - f.since) : "", f.esc && f.tab === "act" && !n.up ? "Escalated" : ""];
     const b = el("button", "akd-btn" + (f.tab === "act" && !small ? "" : " ghost"), f.tab === "act" && !small ? f.btn : "View"); b.type = "button"; b.onclick = () => go(n);
     const t = el("div", "akd-t"); t.append(el("b", "", small ? String(n.title || "").split(" · ").pop() : n.title || "Notification"), n.body ? el("span", "akd-in-b", n.body) : "", el("span", "akd-m", meta.filter(Boolean).join(" · ")));
     c.append(t, b); return c;
@@ -467,18 +470,18 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   function drawPanel() {
     const list = el("div", "akd-in-list"), all = inbox.concat(mineFor === (me && me.id) ? mine : []), of = t => all.filter(n => n.f && n.f.tab === t), c = counts();
     const rows = of(tab), unread = tab === "info" ? rows.filter(n => !n.read) : [];
-    if (tab !== "info") rows.sort((x, y) => (x.f.due || 9e15) - (y.f.due || 9e15) || (x.f.since || 9e15) - (y.f.since || 9e15));   // by due time, overdue on top
+    if (tab !== "info") rows.sort((x, y) => (tab === "act" ? !!x.read - !!y.read : 0) || (x.f.due || 9e15) - (y.f.due || 9e15) || (x.f.since || 9e15) - (y.f.since || 9e15));   // by due time, overdue on top
     if (!rows.length) list.append(el("p", "akd-in-empty", !inboxLoaded ? "Loading your notifications…" : tab === "act" ? "All clear. Nothing is waiting for you." : tab === "wait" ? "Nothing you raised is waiting for someone else." : "No news."));
     // same type + same due day = one card with a count (My action only)
-    const groups = new Map(); if (tab === "act") rows.forEach(n => { const k = n.f.type + "|" + pkDay(n.f.due); groups.set(k, (groups.get(k) || []).concat(n)); });
+    const groups = new Map(); if (tab === "act") rows.forEach(n => { const k = n.f.type + "|" + pkDay(n.f.due) + (n.read ? "|r" : ""); groups.set(k, (groups.get(k) || []).concat(n)); });
     const done = new Set(); let shown = 0;
     rows.forEach(n => {
       if (shown >= 50) return;
-      const k = n.f.type + "|" + pkDay(n.f.due || 0), g = groups.get(k);
+      const k = n.f.type + "|" + pkDay(n.f.due || 0) + (n.read ? "|r" : ""), g = groups.get(k);
       if (!g || g.length < 2) { list.append(card(n)); shown++; return; }
       if (done.has(k)) return; done.add(k); shown++;
-      const late = g.filter(x => x.f.state === "late").length, open = openG.has(k), box = el("div", "akd-c akd-g " + g[0].f.state), t = el("div", "akd-t");
-      t.append(el("b", "", g.length + " " + n.f.one + "s pending"), el("span", "akd-m", ["Owner: You", dueText(g[0].f), late && late < g.length ? late + " overdue" : ""].filter(Boolean).join(" · ")));
+      const late = g.filter(x => x.f.state === "late").length, open = openG.has(k), box = el("div", "akd-c akd-g " + g[0].f.state + (n.read ? " read" : "")), t = el("div", "akd-t");
+      t.append(el("b", "", g.length + " " + n.f.one + "s pending"), el("span", "akd-m", [n.read ? "Opened · still pending" : "", "Owner: You", dueText(g[0].f), late && late < g.length ? late + " overdue" : ""].filter(Boolean).join(" · ")));
       const x = el("button", "akd-btn", open ? "Collapse" : "Expand"); x.type = "button"; x.setAttribute("aria-expanded", String(open)); x.onclick = () => { open ? openG.delete(k) : openG.add(k); drawPanel(); };
       box.append(t, x); if (open) { const sub = el("div", "akd-sub"); g.forEach(i => sub.append(card(i, true))); box.append(sub); }
       list.append(box);
@@ -489,8 +492,8 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     if (!("Notification" in window) || Notification.permission !== "granted") { const t = el("button", "akd-in-on", "🔕 Turn on alerts"); t.type = "button"; t.onclick = () => turnOn(); head.append(t); }
     const tabs = el("div", "akd-tabs"); tabs.setAttribute("role", "tablist");
     [["act", "My action"], ["wait", "Waiting for others"], ["info", "Info"]].forEach(([k, name]) => {
-      const b = el("button", "akd-tab" + (tab === k ? " on" : ""), name), n = k === "info" ? of(k).filter(x => !x.read).length : of(k).length; b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(tab === k));
-      if (n) b.append(el("span", k === "act" ? "akd-in-n" : "akd-in-n0", String(n)));   // only "My action" carries the red number
+      const b = el("button", "akd-tab" + (tab === k ? " on" : ""), name), n = k === "wait" ? of(k).length : of(k).filter(x => !x.read).length || (k === "act" ? of(k).length : 0), red = k === "act" && of(k).some(x => !x.read); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(tab === k));
+      if (n) b.append(el("span", red ? "akd-in-n" : "akd-in-n0", String(n)));   // only "My action" carries the red number
       b.onclick = () => { tab = k; drawPanel(); }; tabs.append(b);
     });
     panel.replaceChildren(head, tabs, list);
@@ -529,7 +532,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
 .akd-c,.akd-s{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 4px;padding:10px 10px 10px 12px;border:1px solid rgba(128,128,128,.25);border-left:5px solid #9AA5B5;border-radius:10px}
 .akd-s{margin:4px 0;padding:7px 8px 7px 10px}.akd-sub{flex-basis:100%}.akd-t{flex:1;min-width:0;display:grid;gap:2px}.akd-t b{overflow-wrap:anywhere}.akd-m{font-size:12.5px;font-weight:600;opacity:.85}
 .akd-c.late,.akd-s.late{border-left-color:#D23B3B}.akd-c.today,.akd-s.today{border-left-color:#E0A800}.akd-c.ok,.akd-s.ok{border-left-color:#1E9E61}.late>.akd-t>.akd-m{color:#D23B3B;opacity:1}
-.akd-c.read b{font-weight:600;opacity:.75}
+.akd-c.read b,.akd-s.read b{font-weight:600;opacity:.75}.akd-c.read,.akd-s.read{background:rgba(128,128,128,.08)}
 .akd-btn{flex:none;border:1px solid #0060AE;background:#0060AE;color:#fff;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}.akd-btn.ghost{background:none;color:inherit;border-color:rgba(128,128,128,.5)}
 .akd-strip{flex:none;border:1px solid rgba(128,128,128,.4);background:rgba(255,255,255,.12);color:inherit;border-radius:99px;padding:5px 12px;margin:0 6px;font:600 12.5px/1.3 Manrope,"Segoe UI",system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .akd-strip.late{background:#D23B3B;border-color:#D23B3B;color:#fff}
@@ -775,5 +778,6 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   // every 5 s until someone signs in, then every 2 minutes (only while the page is on screen)
   const start = () => (document.visibilityState === "visible" ? tick() : Promise.resolve()).catch(() => {}).finally(() => setTimeout(start, me ? 120000 : 5000));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
+  addEventListener("pageshow", e => { if (e.persisted) tick().catch(() => {}); });   // back from a portal with the Back button: what was done there leaves the bell at once
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
