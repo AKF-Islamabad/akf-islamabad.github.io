@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-eVI+sqqStv+5bKpNdNU8aHySbWdd+ydhn6MHH+kX6Eo='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-PMqbm3sNB0VK9T81vbX8ltw86r6IhKH19BIVA7/Khlw='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -7286,6 +7286,10 @@ function tEvNormalize(checklist){
     if(xm){ const ex=(sec.items[i].extras||[])[+xm[1]]; if(ex&&v.remarks) it.inputs[ex.key]=v.remarks; return; }
     if(v.on){ it.checked=true; if(sub&&sub!=="_") it.subs[sub]=true; if(v.qty&&!it.qty) it.qty=v.qty; if(v.remarks&&!it.remarks) it.remarks=v.remarks; } });
   return out; }
+/* one task can carry many checklist items (asked 2026-12-10): each of its subtasks remembers its item in "ck" */
+const tSubOf=(t,k)=>(t.subtasks||[]).find(s=>s.ck===k);
+const tCovers=(t,k)=>tCheckKey(t.checkItem)===k||!!tSubOf(t,k);
+const tItemState=(t,k)=>{ const s=tSubOf(t,k); return s&&s.done&&!["06","07"].includes(t.stage)?"Done ✓":tStage(t.stage).name; };
 const tCheckKey=k=>{ if(!k||/^S\d_\d+$/.test(k)) return k||null; const [sid,label]=k.split(":"); const sec=EV_SECTIONS.find(s=>s.id===sid); const i=sec?sec.items.findIndex(it=>it.label===label):-1; return i<0?null:`${sid}_${i}`; };
 const tEvChecklist=e=>tEvNormalize((e||{}).checklist);
 const tEvSelectedKeys=e=>{ const c=tEvChecklist(e); return Object.keys(c).filter(k=>c[k].checked); };
@@ -7497,6 +7501,11 @@ function makeTaskActions(commit,user,toast){
         act(t,"created this task",u); if(t.assigneeId!==u.id) act(t,`assigned to ${tName(d,t.assigneeId)}`,u);
         d.tasks.unshift(t); audit(d,t,u,"Task created",`${t.title} → ${tName(d,t.assigneeId)}`); return t;
       },t=>`Created ${t.id}`);
+    },
+    tSub(key,id){   // tick one line of a task at once (no Save needed), so the requester sees the progress straight away
+      return run((d,u)=>{ const t=find(d,key); if(!t) fail("This task no longer exists."); if(!TR.canEdit(t,u)) fail("You can't edit this task.");
+        const s=(t.subtasks||[]).find(x=>x.id===id); if(!s) fail("This line is no longer in the task."); s.done=!s.done;
+        const n=t.subtasks.filter(x=>x.done).length; act(t,`${s.done?"ticked":"unticked"} “${s.title}” (${n}/${t.subtasks.length} done)`,u); return t; });
     },
     tSave(key,f){
       return run((d,u)=>{
@@ -7725,7 +7734,7 @@ function taskAnswer(q,state,user){
   return `${due.length?`**Your plan for today** — ${fit.length} task(s), about ${tMin(used)} of work:\n${fit.map(line).join("\n")}${spill.length?`\n\nWon't fit today (move to tomorrow): ${spill.map(t=>t.id).join(", ")}`:""}`:"Nothing is due today."}${later.length?`\n\nComing up:\n${later.map(line).join("\n")}`:""}`;
 }
 function tEventLine(state,e,full){ const p=tEvProgress(state,e,""); const n=evSteps().find(st=>!(e.approvals||{})[st.id]); const et=tEvTasks(state,e);
-  const unassigned=tEvSelectedKeys(e).filter(k=>!et.some(t=>tCheckKey(t.checkItem)===k)).length; const dd=tDaysUntil(e.date);
+  const unassigned=tEvSelectedKeys(e).filter(k=>!et.some(t=>tCovers(t,k))).length; const dd=tDaysUntil(e.date);
   return `• **${e.id}** ${e.title} — ${tFmt(e.date,true)} ${e.time}, ${e.venue} (${dd===0?"today":dd===1?"tomorrow":dd>0?`in ${dd} days`:"past"})\n  ${tEvStatus(e)[0]}${n&&e.status!=="draft"&&!["cancelled","completed"].includes(e.status)?` · next sign-off: ${n.who}`:""} · ${p.done}/${p.total} tasks done${p.over?` · ${p.over} overdue`:""}${unassigned?` · ${unassigned} checklist item(s) not assigned`:""}${full&&e.coordinator?`\n  Coordinator: ${tName(state,e.coordinator)}`:""}`; }
 const taskContext=(state,user)=>{ TS=state; const vis=(state.tasks||[]).filter(t=>t.v===2&&TR.canSee(t,user)).slice(0,120);
   return {myTaskRole:tRole(user),tasks:vis.map(t=>({id:t.id,title:t.title,dept:tDept(t.dept).code,assignee:tName(state,t.assigneeId),creator:tName(state,t.creatorId),stage:tStage(t.stage).name,priority:t.priority,due:t.plannedDate,overdue:tOverdue(t),progress:tProgress(t),event:(tEventOf(state,t)||{}).id||""})),
@@ -8216,7 +8225,7 @@ function TAssistant({state,user,A,open,vis,openEvent}){
       ${tMx().approvers.includes(r)&&html`<${Card} title="Waiting for you">${wait.length?wait.map(t=>html`<div class="row" style="gap:6px"><div style="flex:1;min-width:0">${RowP(t)}</div><button class="btn btn-ok btn-sm" onClick=${()=>A.tMove(t.key,"05")}>Approve</button></div>`):html`<${TEmpty} title="Nothing to approve"><//>`}<//>`}
       ${r!=="Staff"&&html`<${Card} title="Workload balance">${people.length?html`<p class="xs faint" style="margin:0 0 8px">Average open work per person: ${tMin(avg)}.</p>${heavy.length?heavy.map(x=>html`<div class="tk-row"><span class="avatar tk-av">${initials(x.p.name)}</span><span class="g"><b>${x.p.name}</b><small class="tk-bad">${tMin(x.h)} open · ${x.n} tasks${x.over?` · ${x.over} overdue`:""}</small></span>${light[0]&&html`<span class="xs faint">→ consider moving one to ${light[0].p.name} (${tMin(light[0].h)})</span>`}</div>`):html`<div class="xs faint">No one is overloaded. Nice.</div>`}${!heavy.length&&light.length>0&&html`<div class="xs faint" style="margin-top:6px">Has capacity: ${light.map(x=>x.p.name).join(", ")}</div>`}`:html`<${TEmpty} title="No team data"><//>`}<//>`}
       ${(()=>{ const evs=tVisibleEvents(state,user).filter(e=>!["cancelled","completed"].includes(e.status)&&tDaysUntil(e.date)>=-1).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,4); if(!evs.length) return "";
-        return html`<${Card} title="Upcoming events">${evs.map(e=>{ const et=tEvTasks(state,e); const op=et.filter(tOpen); const unassigned=tEvSelectedKeys(e).filter(k=>!et.some(t=>tCheckKey(t.checkItem)===k)).length; const dd=tDaysUntil(e.date);
+        return html`<${Card} title="Upcoming events">${evs.map(e=>{ const et=tEvTasks(state,e); const op=et.filter(tOpen); const unassigned=tEvSelectedKeys(e).filter(k=>!et.some(t=>tCovers(t,k))).length; const dd=tDaysUntil(e.date);
           return html`<button class="tk-row" style="width:100%" onClick=${()=>openEvent(e.key)}><span class="tk-evdate"><b>${+e.date.slice(8)}</b><small>${T_MONTHS[+e.date.slice(5,7)-1].slice(0,3)}</small></span><span class="g"><b>${e.title}</b><small>${dd===0?"Today":dd===1?"Tomorrow":dd>1?`In ${dd} days`:"Yesterday"} · ${op.length} open task${op.length===1?"":"s"}${et.filter(tOverdue).length?` · ${et.filter(tOverdue).length} overdue`:""}${unassigned?` · ${unassigned} checklist item${unassigned===1?"":"s"} not assigned`:""}</small></span><${Tag} tone=${tEvStatus(e)[1]}>${tEvStatus(e)[0]}</${Tag}></button>`; })}<//>`; })()}
       <${Card} title="Last 7 days"><div class="tk-digest"><div><b>${doneWk.length}</b><small>completed</small></div><div><b>${newWk.length}</b><small>created</small></div><div><b>${sc.filter(tOpen).length}</b><small>still open</small></div><div><b>${ratedWk.length?(ratedWk.reduce((a,t)=>a+t.rating,0)/ratedWk.length).toFixed(1):"—"}</b><small>avg rating</small></div></div>
         ${top&&r!=="Staff"&&html`<div class="xs faint" style="margin-top:8px">Most completions: ${tName(state,top[0])} (${top[1]}).</div>`}<div class="xs faint" style="margin-top:4px">${tSuggestion(state,sc)}</div><//>
@@ -8508,13 +8517,16 @@ function EventModal({ekey,tab,setTab,state,user,A,open,onClose,onCreated,openNew
   const assign=k=>{ if(!canAssign){ tToast("Your role cannot assign event tasks.","bad"); return; }
     if(editable&&!A.eSave(orig.key,fields(),true)) return;
     openNew(taskOf(k),orig.key); };
-  /* all ticked items that have no task yet go to one person: one task per item, the same rules as assigning one */
-  const noTask=sel.filter(k=>!et.some(t=>tCheckKey(t.checkItem)===k));   // ticked, nobody has it yet
+  /* all ticked items that have no task yet go to one person as ONE task: each item is a line to tick inside it (asked 2026-12-10) */
+  const taskOfMany=ks=>{ const b=taskOf(null); return ({...b,title:`${d.title} — ${ks.length} checklist items`.slice(0,200),estimate:Math.min(60*ks.length,8*60),
+    description:`${b.description}\n${ks.length} checklist items are inside this task. Tick each one when it is done; the requester sees the progress.`,
+    subtasks:ks.map(k=>{ const c=item(k); return ({id:uid(),ck:k,done:false,title:`${tEvItemText(k,c)}${c.qty?` (${c.qty})`:""}${c.remarks?` — ${c.remarks}`:""}`.slice(0,200)}); })}); };
+  const noTask=sel.filter(k=>!et.some(t=>tCovers(t,k)));   // ticked, nobody has it yet
   const todo=canAssign?noTask:[]; const cand=canAssign?tAssignable(state,tUDept(user),user,orig.key):[];
   const assignAll=()=>{ const p=cand.find(x=>x.id===allTo); if(!p||!todo.length) return;
-    if(!confirm(`Give ${todo.length} ticked item${todo.length>1?"s":""} to ${p.name}?\nOne task is made for each item.`)) return;
+    if(!confirm(todo.length>1?`Give ${todo.length} ticked items to ${p.name} as ONE task?\nThe ${todo.length} items become a checklist inside it. ${p.name} ticks each one when done and you see the progress here.`:`Give this item to ${p.name}?`)) return;
     if(editable&&!A.eSave(orig.key,fields(),true)) return;
-    for(const k of todo){ if(!A.tCreate({...taskOf(k),assigneeId:p.id,dept:tUDept(p),recurring:"none"})) break; } };
+    A.tCreate({...(todo.length>1?taskOfMany(todo):taskOf(todo[0])),assigneeId:p.id,dept:tUDept(p),recurring:"none"}); };
   const printForm=()=>{ const n=document.querySelector(".tk-mef"); if(n) printNode(n); else window.print(); };
   const Chk=({on})=>html`<span class=${"mef-box"+(on?" on":"")}>${on&&html`<${Icon} name="check"/>`}</span>`;
 
@@ -8539,10 +8551,12 @@ function EventModal({ekey,tab,setTab,state,user,A,open,onClose,onCreated,openNew
       <div class="row wrap" style="gap:6px">${EV_SECTIONS.map(sec=>{ const n=sec.items.filter((_,i)=>(d.checklist[`${sec.id}_${i}`]||{}).checked).length; return html`<span class=${"mef-chip"+(n?" on":"")}><i/>${sec.short}: ${n}/${sec.items.length}</span>`; })}</div>
       ${(sel.length>0||(d.additional||"").trim())&&html`<div class="mef-todo">
         <div class="mef-todo-h"><b>Tasks to be done (${sel.length})</b>${!isNew&&sel.length>0&&html`<span class=${"mef-need"+(noTask.length?"":" ok")}>${noTask.length?noTask.length+" not assigned yet":"All assigned"}</span>`}</div>
+        ${!isNew&&sel.length>0&&(()=>{ const n=sel.filter(k=>{ const t=et.find(t=>tCovers(t,k)); return t&&(t.stage==="06"||(tSubOf(t,k)||{}).done); }).length;   /* progress for the requester: items ticked done by the people who have them */
+          return html`<div class="row" style="gap:10px;margin:2px 0 8px"><div class="tk-bar grow" style="height:8px" role="progressbar" aria-valuemin="0" aria-valuemax=${sel.length} aria-valuenow=${n}><i style=${`width:${Math.round(n/sel.length*100)}%;background:var(--ok)`}/></div><b class="xs" style="white-space:nowrap">${n} of ${sel.length} done</b></div>`; })()}
         ${EV_SECTIONS.map(sec=>{ const ks=sec.items.map((_,i)=>sec.id+"_"+i).filter(k=>(d.checklist[k]||{}).checked); if(!ks.length) return "";
-          return html`<div class="mef-todo-sec"><em style=${"background:"+sec.color}>${sec.short}</em><ol>${ks.map(k=>{ const c=item(k); const def=tEvItemDef(k).item; const task=et.find(t=>tCheckKey(t.checkItem)===k);
+          return html`<div class="mef-todo-sec"><em style=${"background:"+sec.color}>${sec.short}</em><ol>${ks.map(k=>{ const c=item(k); const def=tEvItemDef(k).item; const task=et.find(t=>tCovers(t,k));
             return html`<li class=${isNew?"":task?"given":"need"}><span><b>${tEvItemText(k,c)}${def&&def.isCollab&&d.collab?": "+d.collab:""}</b>${c.qty?" · Qty / Req: "+c.qty:""}${c.remarks?" · "+c.remarks:""}</span>
-              ${!isNew&&(task?html`<button type="button" class="tk-evassigned no-print" title=${task.title} onClick=${()=>{ onClose(); open(task.key); }}><${Icon} name=${task.stage==="06"?"check":"user"}/>${tName(state,task.assigneeId)} · ${tStage(task.stage).name}</button>`
+              ${!isNew&&(task?html`<button type="button" class="tk-evassigned no-print" title=${task.title} onClick=${()=>{ onClose(); open(task.key); }}><${Icon} name=${task.stage==="06"?"check":"user"}/>${tName(state,task.assigneeId)} · ${tItemState(task,k)}</button>`
                 :html`<span class="mef-need">Not assigned</span>${canAssign&&html`<button type="button" class="btn btn-primary btn-sm no-print" onClick=${()=>assign(k)}><${Icon} name="user"/>Assign</button>`}`)}</li>`; })}</ol></div>`; })}
         ${(d.additional||"").trim()&&html`<div class="mef-todo-add"><b>Also asked (special requirements): </b>${d.additional}</div>`}
       </div>`}</div>
@@ -8550,7 +8564,7 @@ function EventModal({ekey,tab,setTab,state,user,A,open,onClose,onCreated,openNew
     <div class="mef-sections">${EV_SECTIONS.map(sec=>html`<div class="mef-sec">
       <div class="mef-sec-h" style=${"background:"+sec.color}><span><i/>${sec.title}</span><small>${sec.items.length} ITEMS</small></div>
       <div class="mef-scroll"><div class="mef-grid mef-th"><span>☐</span><span>Item / Task Description ( ☐ = option with size/details )</span><span>Qty / Req</span><span>Remarks</span>${!isNew&&html`<span class="no-print">Assigned</span>`}</div>
-      ${sec.items.map((it,i)=>{ const k=`${sec.id}_${i}`; const c=item(k); const task=et.find(t=>tCheckKey(t.checkItem)===k);
+      ${sec.items.map((it,i)=>{ const k=`${sec.id}_${i}`; const c=item(k); const task=et.find(t=>tCovers(t,k));
         return html`<div class=${"mef-grid mef-tr"+(c.checked?" on":"")+(isNew?"":" withassign")}>
           <button type="button" class="mef-chk" disabled=${dis} aria-label=${"Tick "+it.label} onClick=${()=>setItem(k,{checked:!c.checked})}><${Chk} on=${c.checked}/></button>
           <div>${it.isCollab?html`<div class="mef-collab"><b>Collaboration with:</b><input value=${d.collab} disabled=${dis} placeholder="Dept / Org Name ___" onInput=${e=>set("collab",e.target.value)}/></div>`
@@ -8558,7 +8572,7 @@ function EventModal({ekey,tab,setTab,state,user,A,open,onClose,onCreated,openNew
               ${(it.extras||[]).length>0&&html`<span class="mef-extras">${it.extras.map(x=>html`<span><em>${x.label}</em><input class="mef-in" value=${c.inputs[x.key]||""} disabled=${dis} placeholder="___" onInput=${e=>setInput(k,x.key,e.target.value)}/></span>`)}</span>`}</div>`}</div>
           <input class=${"mef-qty"+(it.qtyHighlight?" hl":"")} value=${c.qty} disabled=${dis} placeholder=${it.qtyPh||"—"} onInput=${e=>setItem(k,{qty:e.target.value})}/>
           <input class="mef-rem" value=${c.remarks} disabled=${dis} placeholder="—" onInput=${e=>setItem(k,{remarks:e.target.value})}/>
-          ${!isNew&&html`<div class="no-print mef-as">${task?html`<button type="button" class="tk-evassigned" title=${task.title} onClick=${()=>{ onClose(); open(task.key); }}><${Icon} name=${task.stage==="06"?"check":"user"}/>${tName(state,task.assigneeId)} · ${tStage(task.stage).name}</button>`
+          ${!isNew&&html`<div class="no-print mef-as">${task?html`<button type="button" class="tk-evassigned" title=${task.title} onClick=${()=>{ onClose(); open(task.key); }}><${Icon} name=${task.stage==="06"?"check":"user"}/>${tName(state,task.assigneeId)} · ${tItemState(task,k)}</button>`
             :c.checked&&canAssign?html`<button type="button" class="btn btn-ghost btn-sm" onClick=${()=>assign(k)}><${Icon} name="user"/>Assign</button>`:""}</div>`}
         </div>`; })}</div></div>`)}</div>
     <div class="mef-add"><div class="mef-sec-h dark"><span><i/>6. ADDITIONAL / SPECIAL REQUIREMENTS</span><small>ONE BIG SPACE</small></div>
@@ -8670,8 +8684,11 @@ function TaskModal({isNew,preset,tkey,state,user,A,timer,onClose,open,onCreated,
       <${Field} label="Repeats"><select class="select" value=${d.recurring||"none"} disabled=${!editable} onChange=${e=>set("recurring",e.target.value)}>${Object.entries(TREC).map(([k,v])=>html`<option value=${k}>${v}</option>`)}</select><//>
     </div>
     <${Field} label="Description"><textarea class="textarea" value=${d.description} disabled=${!editable} placeholder="Context, links, expected outcome…" onInput=${e=>set("description",e.target.value)}/><//>
-    <div class="tk-sec"><h4><${Icon} name="subtask"/>Subtasks <span class="faint">${(d.subtasks||[]).filter(s=>s.done).length}/${(d.subtasks||[]).length}</span></h4>
-      ${(d.subtasks||[]).map(s=>html`<div class=${"tk-sub"+(s.done?" done":"")}><button class=${"tk-chk"+(s.done?" on":"")} disabled=${!editable} aria-label="Toggle subtask" onClick=${()=>set("subtasks",d.subtasks.map(x=>x.id===s.id?{...x,done:!x.done}:x))}>${s.done&&html`<${Icon} name="check"/>`}</button><span>${s.title}</span>${editable&&html`<button class="tk-x" aria-label="Remove subtask" onClick=${()=>set("subtasks",d.subtasks.filter(x=>x.id!==s.id))}><${Icon} name="x"/></button>`}</div>`)}
+    <div class="tk-sec"><h4><${Icon} name="subtask"/>${(d.subtasks||[]).some(s=>s.ck)?"Checklist items":"Subtasks"} <span class="faint">${(d.subtasks||[]).filter(s=>s.done).length} of ${(d.subtasks||[]).length} done</span></h4>
+      ${(d.subtasks||[]).length>0&&html`<div class="tk-bar" style="height:8px;margin:0 0 8px" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round((d.subtasks||[]).filter(s=>s.done).length/(d.subtasks||[]).length*100)}><i style=${`width:${Math.round((d.subtasks||[]).filter(s=>s.done).length/(d.subtasks||[]).length*100)}%;background:var(--ok)`}/></div>`}
+      ${!isNew&&editable&&(d.subtasks||[]).length>0&&html`<p class="xs faint" style="margin:0 0 6px">Tick a line when it is done. It is saved at once and the requester sees the progress.</p>`}
+      ${(d.subtasks||[]).map(s=>html`<div class=${"tk-sub"+(s.done?" done":"")}><button class=${"tk-chk"+(s.done?" on":"")} disabled=${!editable} aria-label=${(s.done?"Untick: ":"Tick as done: ")+s.title} onClick=${()=>{ if(!isNew&&(orig.subtasks||[]).some(x=>x.id===s.id)&&!A.tSub(orig.key,s.id)) return;   // a saved line is ticked at once; a line not saved yet waits for Save
+        set("subtasks",d.subtasks.map(x=>x.id===s.id?{...x,done:!x.done}:x)); }}>${s.done&&html`<${Icon} name="check"/>`}</button><span>${s.title}</span>${editable&&html`<button class="tk-x" aria-label="Remove subtask" onClick=${()=>set("subtasks",d.subtasks.filter(x=>x.id!==s.id))}><${Icon} name="x"/></button>`}</div>`)}
       ${editable&&html`<div class="tk-inline"><input class="input" placeholder="Add a subtask and press Enter" value=${sub} onInput=${e=>setSub(e.target.value)} onKeyDown=${e=>{ if(e.key==="Enter"&&sub.trim()){ set("subtasks",[...(d.subtasks||[]),{id:uid(),title:sub.trim().slice(0,200),done:false}]); setSub(""); } }}/><button class="btn btn-ghost" disabled=${!sub.trim()} onClick=${()=>{ set("subtasks",[...(d.subtasks||[]),{id:uid(),title:sub.trim().slice(0,200),done:false}]); setSub(""); }}>Add subtask</button></div>`}</div>
     <div class="grid2">
       <div class="tk-sec"><h4><${Icon} name="tag"/>Tags</h4><div class="row wrap" style="gap:6px">${(d.tags||[]).map(g=>html`<span class="tk-chip">${g}${editable&&html`<button aria-label=${"Remove "+g} onClick=${()=>set("tags",d.tags.filter(x=>x!==g))}><${Icon} name="x"/></button>`}</span>`)}${!(d.tags||[]).length&&html`<span class="xs faint">No tags</span>`}</div>
@@ -8742,7 +8759,7 @@ function VendorQuote({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-12-09 tasks";
+const BUILD="2026-12-10 tasks";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));
