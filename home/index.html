@@ -2096,7 +2096,7 @@ const Live = {
   words: s => String(s || '').replace(/^Pending Correction$/, 'Sent back for correction').replace(/^Pending /, 'Waiting for '),
   // Procurement and Store are one app on the same requests: a person who has only one of the two opens the request there
   gate(a) { const n = this.nav(), ok = k => n.find(x => x.id === k && x.href !== '#'); return ok(a.portal) || ok({ procurement: 'store', store: 'procurement' }[a.portal]); },
-  link(a) { const p = this.gate(a); if (!p) return ''; const r = this.ref(a);
+  link(a) { const p = this.gate(a); if (!p) return ''; if (a.bell) return this.open(a); const r = this.ref(a);
     return p.href + (r && ['procurement', 'store', 'fleet'].includes(a.portal) ? '#track=' + r : r && (a.portal === 'hr' || a.portal === 'reqhub') ? '#req=' + r : r && a.portal === 'assistance' ? '#case=' + r
       : a.portal === 'tasks' && /^EV-\d+$/.test(r) ? '#task=ev:' + r : a.portal === 'tasks' && /^EN-\d+$/.test(r) ? '#task=view:engagements' : ''); },
   async loadReqs() {
@@ -2125,11 +2125,30 @@ const Live = {
         if (Array.isArray(h.mine)) T.mine = (T.mine || []).concat(h.mine).sort((a, b) => String(b.since || '').localeCompare(String(a.since || '')));
       }
     } catch (e) { }
+    // the bell's live list, read again with the page, so "Waiting for you" also shows the steps core_my_today() has not got
+    // shortcut: core_my_inbox() works out core_my_today() a second time; give the extra steps their own function if this page gets slow
+    if (this.today) try {
+      const [i, hi] = await Promise.all([this.sb.rpc('core_my_inbox'), this.sb.rpc('hub_inbox')]);
+      if (!i.error && Array.isArray(i.data)) this.inbox = i.data.concat(hi.error || !Array.isArray(hi.data) ? [] : hi.data);
+    } catch (e) { }
+    this.addBell();
     try { const r = await this.sb.rpc('core_my_day'); this.day = r.error ? null : r.data; } catch (e) { this.day = null; }   // my daily update, team updates, today's events (053)
     // repaint only when something changed and nobody is working in the lists (keeps focus and scroll)
     const busy = document.activeElement?.closest?.('.live-grid');
     if (this.me && Router.parse().id === 'home' && JSON.stringify([this.today, this.todayErr, this.day]) !== before && !busy) Router.render(false);
     this.timer = setTimeout(() => this.loadToday(), 120000);
+  },
+  // Steps the bell has and core_my_today() has not (asked 2026-12-15): task reviews and approvals, engagement requests,
+  // event sign-offs, Request Hub steps, receipts to confirm, donor corrections, fleet early returns (035, reqhub.sql)
+  BELL: /^(trv|tap|eng|tevap|hub|ben)\||^fr\|[^|]*\|Early Return|^dn\|\d+ correction request/,
+  addBell() {
+    const T = this.today; if (!T) return;
+    const C = T.counts || (T.counts = {}), late = a => Date.now() - new Date(a.since).getTime() > 2 * 864e5;
+    const add = this.inbox.filter(n => n && this.BELL.test(n.key || '') && this.gate(n))
+      .map(n => ({ bell: true, portal: n.portal, kind: /^ben\|/.test(n.key) ? 'do' : 'approve', title: n.title, info: n.body, since: n.at || '', open: n.open }));
+    const nl = add.filter(late).length;
+    T.actions = (T.actions || []).filter(a => !a.bell).concat(add).sort(Live.newest);   // run again on the same list: the old copies go first
+    C.actions = (C.actions || 0) - (T.bellN || 0) + add.length; C.late = (C.late || 0) - (T.bellLate || 0) + nl; T.bellN = add.length; T.bellLate = nl;
   },
   // The one bell for every portal (akf-desk.js), as on the old main page.
   bellCount() { return window.AKF_DESK && AKF_DESK.counts ? AKF_DESK.counts().count : this.inbox.length; },   // "my action" only, the same number as every portal's bell (akf-desk.js)
