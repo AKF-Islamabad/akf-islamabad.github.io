@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-29gEr0zh4SZ000IM3h0gdgP9f23Jrl1CZCFumKDcDZs='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-yO+iDACdexyisTX8qCWcXq+ZbbCy88otef991AUfFbc='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -5058,10 +5058,9 @@ function makeActions(commit, user, toast){
     async createLoginSB(username,password){ try{ await DB.createLogin(username,password); toast(`Login created: ${emailFor(username)}`,"ok"); return true; }catch(e){ toast(/already|registered|exists/i.test(e.message||"")?"Profile saved. A login with this username already exists.":errRef(e,"Profile saved, but the login could not be created"),"bad"); return false; } },
     saveUser(u){ commit(d=>{ if(u.id){ Object.assign(d.users.find(x=>x.id===u.id),u); } else { d.users.push({...u,id:"u"+uid(),active:true}); } log(d,u.username,u.id?"User updated":"User created",u.name+" · "+ROLES[u.role].label); }); toast("User saved","ok"); },
     toggleUser(id){ commit(d=>{ const u=d.users.find(x=>x.id===id); u.active=!u.active; log(d,u.username,u.active?"User activated":"User deactivated",u.name); }); },
-    /* data deletion: a user asks, the Super Admin erases. The profile is anonymised (row kept so old task / request links
+    /* data deletion: the Super Admin erases (people no longer ask from "My data"). The profile is anonymised (row kept so old task / request links
        still resolve), personal notes are deleted, and the name is removed from tasks and events. Names on procurement
        approvals, POs, receipts and the audit log are kept: they are financial records needed for audit. */
-    requestErase(){ commit(d=>{ const u=d.users.find(x=>x.id===user.id); u.eraseRequested=nowISO(); log(d,"user "+u.id,"Account deletion requested",""); }); toast("Request sent to the Super Admin","ok"); },
     eraseUser(id){ commit(d=>{ const u=d.users.find(x=>x.id===id); if(!u||u.id===user.id) return; const old=u.name, gone="Former staff member";
         const keep={id:u.id,role:u.role,dept:u.dept,name:gone,username:"erased-"+u.id,designation:"",active:false,erased:nowISO()};
         Object.keys(u).forEach(k=>delete u[k]); Object.assign(u,keep);
@@ -6530,15 +6529,15 @@ function EraseUserModal({u,A,onClose}){
       ${SB_MODE&&html`<div class="sm"><b>Then delete the login</b> in Supabase → SQL Editor → New query → paste → Run:</div><pre class="xs" style="white-space:pre-wrap;background:var(--surface-2,#f4f6fb);padding:8px;border-radius:6px;margin:0">${sql}</pre><button class="btn btn-ghost btn-sm" onClick=${()=>{ try{ navigator.clipboard.writeText(sql); window.__toast("Copied","ok"); }catch(e){} }}><${Icon} name="copy"/>Copy SQL</button>`}
       <${Field} label=${`Type the username "${u.username}" to confirm`}><input class="input" value=${typed} onInput=${e=>setTyped(e.target.value)}/><//></div><//>`;
 }
-/* Every user: see what the portal holds about them, download it, and ask for deletion */
+/* Every user: see what the portal holds about them and download it (the "Request account deletion" button was removed, asked 2026-12-17) */
 function MyDataModal({state,user,A,onClose}){
   const me=state.users.find(x=>x.id===user.id)||user;
   const tasks=(state.tasks||[]).filter(t=>t.assigneeId===me.id||t.creatorId===me.id), notes=(state.notes||[]).filter(n=>n.ownerId===me.id), acts=(state.audit||[]).filter(a=>a.uid===me.id);
   const download=()=>{ const {password,...profile}=me; const blob=new Blob([JSON.stringify({exported:nowISO(),profile,tasks,notes,activity:acts},null,2)],{type:"application/json"});
     const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=`my-data-${me.username}.json`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); };
-  return html`<${Modal} title="My data" sub="What this portal holds about you" onClose=${onClose} narrow footer=${html`<button class="btn btn-ghost" style="color:var(--bad)" disabled=${!!me.eraseRequested} onClick=${()=>{ if(confirm("Ask the Super Admin to delete your account and personal data? You will lose access once it is done.")) A.requestErase(); }}>${me.eraseRequested?"Deletion requested "+fmtDT(me.eraseRequested):"Request account deletion"}</button><span class="grow"/><button class="btn btn-primary" onClick=${download}><${Icon} name="download"/>Download my data</button>`}>
+  return html`<${Modal} title="My data" sub="What this portal holds about you" onClose=${onClose} narrow footer=${html`<span class="grow"/><button class="btn btn-primary" onClick=${download}><${Icon} name="download"/>Download my data</button>`}>
     <dl class="kv sm"><dt>Name</dt><dd>${me.name}</dd><dt>Username</dt><dd>${me.username}</dd><dt>Role</dt><dd>${(ROLES[me.role]||{label:me.role}).label}</dd><dt>Department</dt><dd>${me.dept||"—"}</dd><dt>Designation</dt><dd>${me.designation||"—"}</dd><dt>Signature</dt><dd>${sigOf(me)?"On file":"None"}</dd><dt>Tasks</dt><dd>${tasks.length}</dd><dt>Notes & to-dos</dt><dd>${notes.length}</dd><dt>Actions in the log</dt><dd>${acts.length}</dd></dl>
-    <div class="xs faint" style="margin-top:10px">Your password is held only by Supabase Auth (stored as a hash) and is never shown here. If you ask for deletion, the Super Admin erases your profile, notes and login. Your name stays on procurement and store records you signed, because those are financial records.</div><//>`;
+    <div class="xs faint" style="margin-top:10px">Your password is held only by Supabase Auth (stored as a hash) and is never shown here.</div><//>`;
 }
 function ChangePassword({A,onClose}){
   const [c,setC]=useState(""); const [n,setN]=useState(""); const [n2,setN2]=useState("");
