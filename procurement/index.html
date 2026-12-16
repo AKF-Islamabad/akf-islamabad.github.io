@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-3zcm7KgCvUGa3z1tUppzvpakui4UzSGN5JBhYRPXegc='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-8WEN6oxnsBgtiIoi1X3FAv4xyRBY9JqPc3q1wj4O/X8='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -3866,7 +3866,7 @@ const FLOW_BUILTIN = {
     FS("po",       "PO issued",         "Admin Officer",     "admin_officer",   "fixed",   "PO to selected vendor · regret letters"),
     FS("grn",      "Received (GRN-P)",  "Store Officer",     "store_officer",   "fixed",   "Goods received (GRN-P)"),
     FS("issued",   "Issued (GIN)",      "Store Officer",     "store_officer",   "fixed",   "GIN to HOD or placed in store"),
-    FS("closed",   "Received by HOD",   "HOD (Requester)",   "hod",             "fixed",   "HOD confirmed receipt"),
+    FS("closed",   "Received",          "Receiver",          "hod",             "fixed",   "Handed over by the store"),
   ],
   /* Store: HOD → Store Officer → Manager Admin & HR → Regional Manager → President → issue (GIN) */
   store: [
@@ -3876,7 +3876,7 @@ const FLOW_BUILTIN = {
     FS("rec_rm",   "Recommended",       "Regional Manager",  "regional_manager","approval","Recommended by Regional Manager"),
     FS("approved", "Approved",          "President",         "president",       "approval","Approved by President",{final:true}),
     FS("issued",   "Issued (GIN)",      "Store Officer",     "store_officer",   "fixed",   "Issued via Goods Issuance Note"),
-    FS("closed",   "Received by HOD",   "HOD (Requester)",   "hod",             "fixed",   "HOD confirmed receipt"),
+    FS("closed",   "Received",          "Receiver",          "hod",             "fixed",   "Handed over by the store"),
   ],
 };
 /* the saved matrix (akf-matrix.js merges it over the defaults); null = built-in flow */
@@ -3931,6 +3931,7 @@ function flowOf(req){
     if(req.stage&&!f.some(s=>s.key===req.stage)){ const all=matrixAll(req.type);
       if(all.some(s=>s.key===req.stage)) f=all.filter(s=>s.key===req.stage||stepApplies(s,total));
       else { const b=(FLOW_BUILTIN[req.type]||[]).map(s=>normStep(req.type,s)); if(b.some(s=>s.key===req.stage)) f=b; } } }
+  f=f.map(s=>s.key==="closed"&&/^received by hod$/i.test(s.label||"")?Object.assign({},s,{label:"Received",who:"Receiver"}):s);   // older paths and the database still carry the old name
   FLOW_CACHE.set(req,{s:SETTINGS,stage:req.stage,total,snap,f}); return f;
 }
 /* a decision (approve / recommend / reject) — shown on the Approvals page */
@@ -4660,7 +4661,7 @@ function TrackTable({req,state,openDoc}){
   /* every step can be clicked (asked 2026-12-17): its document opens from the number beside the step name, and the row opens
      everything recorded at that step (who, when, remarks), or says who will do it when it is not reached yet */
   const L=req.links||{}, docOf=s=>({rfq:L.rfq,committee:L.cs,po:L.po,grn:L.grn,issued:L.issue,closed:L.issue})[s.key]||"";
-  const evsOf=s=>req.timeline.filter(t=>t.stage===s.key||(s.key==="rfq"&&t.stage==="note"&&/RFQ|quotation/i.test(t.action||"")));
+  const evsOf=s=>req.timeline.filter(t=>t.stage===s.key||(s.key==="rfq"&&t.stage==="note"&&/RFQ|quotation/i.test(t.action||""))||(s.key==="closed"&&t.stage==="note"&&/^Receiver corrected/i.test(t.action||"")));
   const flow=flowOf(req); const idx=stageIndex(req); const dead=req.status!=="active";
   const done=flow.slice(0,idx+1).length; const pct=Math.round(done/flow.length*100);
   const n=nextStage(req); const ai=flow.findIndex(s=>s.key==="approved");
@@ -4676,6 +4677,9 @@ function TrackTable({req,state,openDoc}){
   const again=[...req.timeline].reverse().find(t=>/^sent again/i.test(t.action)); const rej=again&&[...req.timeline].reverse().find(t=>/^rejected/i.test(t.action)&&t.at<=again.at);
   const againNote=again&&!dead&&again.stage===req.stage?`${rej?`Rejected by ${rej.by} on ${fmtD(rej.at)}${rej.comment?": "+rej.comment:""}. `:""}Sent again for approval by ${again.by} on ${fmtD(again.at)}: ${again.comment}. `:"";
   const rows=flow.map((s,i)=>{
+    if(i<=idx&&s.key==="closed"&&req.storeReceipt){ const e=evFor(s); const ru=req.receiverId&&state.users.find(u=>u.id===req.receiverId);   // handed over by the store: the row names the receiver, not the store officer who recorded it
+      return {s,i,kind:"done",name:req.receiver||"—",desig:(ru&&ru.designation)||"Receiver",at:(e&&e.at)||req.storeReceipt.at,remark:`Handed over by ${req.storeReceipt.by} (Store). Signed on the printed GIN.`,pill:"Received"}; }
+    if(i>idx+1&&s.key==="closed"&&!req.receiverId) return {s,i,kind:"next",name:"The person the store hands the items to",desig:"",at:null,remark:"",pill:dead?"—":"Not reached"};
     if(i<=idx){ const e=evFor(s); const u=userOf(e); return {s,i,kind:"done",name:e?e.by:"—",desig:(e&&e.desig)||(u&&u.designation)||(ROLES[s.owner]||{}).label||s.who,at:e&&e.at,remark:e&&e.comment,pill:e&&e.role==="super"&&/not required/i.test(e.action)?"Not required":s.label}; }
     if(i===idx+1){ if(dead){ const e=req.timeline[req.timeline.length-1]; return {s,i,kind:"bad",name:e.by,desig:e.desig||((userOf(e)||{}).designation)||s.who,at:e.at,remark:e.comment,pill:req.status==="cancelled"?"Cancelled":"Rejected"}; }
       const list=officers(s); if(!list.length&&s.owner&&s.owner!=="hod") return {s,i,kind:"now",name:"Not assigned yet",desig:s.who,at:null,remark:nobody(s),pill:"Needs a person"};
@@ -4913,10 +4917,11 @@ function makeActions(commit, user, toast){
         advance(d,r,"grn",`GRN ${id} · goods received in ${store.split(" ")[0]}`,note);
       }); toast(`${id} created · stock updated`,"ok");
     },
-    /* handover (optional): the items split between several people, [{i:item index, uid?, name?, qty}]. The main receiver still
-       accepts and signs for the whole GIN in the portal (033); the others sign on the printed GIN. */
-    issueToDept(reqId,{vehicle,driver,note,receiverId,handover}){
-      let id,gp,rcv; commit(d=>{ const r=d.requests.find(r=>r.id===reqId); rcv=d.users.find(u=>u.id===receiverId)||{id:r.requesterId,name:r.requester}; r.receiverId=rcv.id; r.receiver=rcv.name; id=nextNumber(d,`AKF-GIN-${YEAR}-`); gp=nextNumber(d,`AKF-GP-${YEAR}-${MONTH()}-`);
+    /* The Store Officer records who received the items and the request is completed at once (asked 2026-12-17): nobody has to
+       sign in and accept; the receiver signs on the printed GIN. receiverName = a person with no sign-in.
+       handover (optional): the items split between several people, [{i:item index, uid?, name?, qty}]. */
+    issueToDept(reqId,{vehicle,driver,note,receiverId,receiverName,handover}){
+      let id,gp,rcv; commit(d=>{ const r=d.requests.find(r=>r.id===reqId); rcv=d.users.find(u=>u.id===receiverId)||(String(receiverName||"").trim()?{id:"",name:String(receiverName).trim().slice(0,120)}:{id:r.requesterId,name:r.requester}); r.receiverId=rcv.id; r.receiver=rcv.name; id=nextNumber(d,`AKF-GIN-${YEAR}-`); gp=nextNumber(d,`AKF-GP-${YEAR}-${MONTH()}-`);
         const who=h=>{ const u=h.uid&&d.users.find(x=>x.id===h.uid); return u?{uid:u.id,name:u.name,desig:u.designation||""}:{uid:"",name:String(h.name||"").trim().slice(0,120),desig:""}; };
         const hand=Array.isArray(handover)&&handover.length?handover.filter(h=>r.items[h.i]&&Number(h.qty)>0).map(h=>({...who(h),i:h.i,item:r.items[h.i].name,qty:Number(h.qty),uom:r.items[h.i].uom})):null;
         let amount=0; const lines=[];
@@ -4933,8 +4938,21 @@ function makeActions(commit, user, toast){
         (d.assets||[]).filter(a=>a.requestId===r.id&&a.status==="In store").forEach(a=>{ const h=left&&left.find(x=>x.qty>0&&x.item.toLowerCase()===String(a.name||"").toLowerCase()); if(h) h.qty--;
           a.status="Issued"; a.custodian=`${r.dept} · ${h?h.name:rcv.name}`; a.location=r.dept; a.issuedAt=nowISO(); a.gdn=id; });
         const others=hand?[...new Set(hand.map(h=>h.name))].filter(n=>n!==rcv.name):[];
-        r.links.issue=id; advance(d,r,"issued",`Issued to ${rcv.name}${others.length?` and ${others.length} more (${others.join(", ")})`:""} via GIN ${id} · Gate pass ${gp} · waiting for acceptance`,note);
-      }); toast(`GIN ${id} sent to ${rcv.name} to accept and sign`,"ok");
+        r.links.issue=id; advance(d,r,"issued",`Issued to ${rcv.name}${others.length?` and ${others.length} more (${others.join(", ")})`:""} via GIN ${id} · Gate pass ${gp}`,note);
+        r.storeReceipt={by:user.name,byId:user.id,at:nowISO()};
+        advance(d,r,"closed",`Received by ${rcv.name}${others.length?` and ${others.length} more (${others.join(", ")})`:""}`,`Recorded by the Store Officer on GIN ${id}. The receiver signs on the printed GIN.`);
+      }); toast(`GIN ${id} issued · received by ${rcv.name} · request completed`,"ok");
+    },
+    /* a wrong name picked at issue: the Store Officer puts it right, with a reason kept in the history (database rule: 074) */
+    correctReceiver(reqId,{receiverId,receiverName,reason}){
+      let ok=false,nw; commit(d=>{ const r=d.requests.find(r=>r.id===reqId); if(!r||!r.storeReceipt||r.stage!=="closed"||r.handover) return;
+        nw=d.users.find(u=>u.id===receiverId)||{id:"",name:String(receiverName||"").trim().slice(0,120)}; const was=r.receiver||"—", why=String(reason||"").trim();
+        if(!nw.name||!why||nw.name===was) return;
+        r.receiverId=nw.id; r.receiver=nw.name; const doc=d.docs.find(x=>x.id===r.links.issue);
+        if(doc){ doc.to=`${nw.name}${nw.designation?" · "+nw.designation:""} · ${r.dept}`; doc.receiverId=nw.id; }
+        (d.assets||[]).filter(a=>a.gdn===r.links.issue).forEach(a=>{ a.custodian=`${r.dept} · ${nw.name}`; });
+        const act=`Receiver corrected: ${was} → ${nw.name}`; r.timeline.push({at:nowISO(),stage:"note",action:act,comment:why,...who()}); log(d,r.id,act,why,r.dept); ok=true; });
+      toast(ok?`Receiver changed to ${nw.name}`:"Nothing was changed",ok?"ok":"bad");
     },
     /* Purchased goods that should be kept: a GIN to store is recorded, stock stays in the store, request completes. */
     placeInStore(reqId,{store,rack,bin,note}){
@@ -5279,7 +5297,7 @@ function RequestModal({req,state,user,A,onClose,openDoc,readOnly}){
     if(k==="grn") actionBlock=html`<${Act} ...${actProps}>${mode==="grn"?html`<${GrnForm} req=${req} po=${po} onCancel=${()=>setMode(null)} onSave=${p=>{A.receiveGRN(req.id,p);onClose();}}/>`:html`<p class="sm muted" style="margin:0">${po?`${po.id} issued to ${vendorName(po.vendorId)} · delivery by ${fmtD(po.deliveryBy)}`:"Waiting for goods from vendor"}.</p><button class="btn btn-primary" onClick=${()=>setMode("grn")}><${Icon} name="box"/>Receive goods (create GRN)</button>`}<//>`;
     if(k==="issued") actionBlock=html`<${Act} ...${actProps}>${mode==="issue"?html`<${IssueForm} users=${state.users} defaultId=${req.requesterId} items=${req.items} onCancel=${()=>setMode(null)} onSave=${p=>{A.issueToDept(req.id,p);onClose();}}/>`
       :mode==="place"?html`<${PlaceForm} onCancel=${()=>setMode(null)} onSave=${p=>{A.placeInStore(req.id,p);onClose();}}/>`
-      :html`<p class="sm muted" style="margin:0">Issue the items with a Goods Issuance Note (GIN) to the employee who receives them (requested by ${req.requester}, ${req.dept}). Stock is deducted and a gate pass generated; the GIN is final once that employee accepts and signs.${req.type==="procurement"?" If the items are to be kept, issue them into the store instead.":""}</p><div class="row wrap"><button class="btn btn-primary" onClick=${()=>setMode("issue")}><${Icon} name="truck"/>Issue items (GIN)</button>${req.type==="procurement"&&html`<button class="btn btn-ghost" onClick=${()=>setMode("place")}><${Icon} name="box"/>Issue & place in store</button>`}</div>`}<//>`;
+      :html`<p class="sm muted" style="margin:0">Issue the items with a Goods Issuance Note (GIN) to the employee who receives them (requested by ${req.requester}, ${req.dept}). Stock is deducted, a gate pass is generated and the request is completed at once; the receiver signs on the printed GIN.${req.type==="procurement"?" If the items are to be kept, issue them into the store instead.":""}</p><div class="row wrap"><button class="btn btn-primary" onClick=${()=>setMode("issue")}><${Icon} name="truck"/>Issue items (GIN)</button>${req.type==="procurement"&&html`<button class="btn btn-ghost" onClick=${()=>setMode("place")}><${Icon} name="box"/>Issue & place in store</button>`}</div>`}<//>`;
     if(k==="closed"){ const signed=!!sigOf(state.users.find(u=>u.id===user.id));
       actionBlock=html`<${Act} next=${req.receiverId?{...next,label:"Accept issued items",who:req.receiver||"the receiver"}:next}>${req.receiverId&&html`<p class="sm" style="margin:0">Issued to you via <b>${req.links.issue||"GIN"}</b>. Check the items, then accept: your signature goes on the GIN and it becomes final.</p>`}${!signed&&html`<div class="notice notice-info"><${Icon} name="pen"/><span>Add your signature first (sidebar or your name at the top), then accept.</span></div>`}${CommentBox({ph:"Condition of goods, shortages…"})}<div class="row wrap"><button class="btn btn-ok" disabled=${!signed} onClick=${()=>{A.confirmReceipt(req.id,comment);onClose();}}><${Icon} name="check"/>Accept & sign</button></div><//>`; }
   }
@@ -5293,6 +5311,7 @@ function RequestModal({req,state,user,A,onClose,openDoc,readOnly}){
     <${CorrectionBox} req=${req} user=${user} readOnly=${readOnly} A=${A}/>
     ${actionBlock}
     <${TrackTable} req=${req} state=${state} openDoc=${openDoc}/>
+    ${!readOnly&&["store_officer","super"].includes(user.role)&&req.storeReceipt&&req.stage==="closed"&&!req.handover&&html`<${ReceiverFix} req=${req} users=${state.users} A=${A}/>`}
     ${req.type==="procurement"&&user.role!=="staff"&&html`<${BudgetCard} req=${req} state=${state} user=${user} A=${A}/>`}
     <div class="split">
       <div class="stack">
@@ -5543,9 +5562,9 @@ function RfqSummary({rfq,state}){
 
 /* ---------- Signatures ---------- */
 const DocHeader=({title,sub,id})=>html`<div class="doc-h"><img src=${LOGO} alt="Alkhidmat Foundation Islamabad"/><div class="grow"><h4>${title}</h4><div class="sub">${SETTINGS.orgName||"Alkhidmat Foundation Islamabad Region"} · ${sub}</div></div>${id&&html`<${Tag} tone="info"><span class="id">${id}</span></${Tag}>`}</div>`;
-function SignBox({state,userId,name,designation,role,label,at}){
+function SignBox({state,userId,name,designation,role,label,at,blank}){   // blank: the person signs with a pen on the printed copy, so no stored signature is shown
   const u=(userId&&state.users.find(x=>x.id===userId))||(name&&state.users.find(x=>x.name===name))||null;
-  return html`<div class="signbox"><div class="sigimg">${sigOf(u)?html`<img src=${sigOf(u)} alt=${"Signature of "+(u.name||name)}/>`:html`<span class="faint xs">${at?"(e-signed)":"signature"}</span>`}</div><b>${(u&&u.name)||name||" "}</b><span>${(u&&u.designation)||designation||(role&&ROLES[role]?ROLES[role].label:"")}</span><span class="xs faint">${label||""}${at?" · "+fmtD(at):""}</span></div>`;
+  return html`<div class="signbox"><div class="sigimg">${sigOf(u)&&!blank?html`<img src=${sigOf(u)} alt=${"Signature of "+(u.name||name)}/>`:html`<span class="faint xs">${at?"(e-signed)":"signature"}</span>`}</div><b>${(u&&u.name)||name||" "}</b><span>${(u&&u.designation)||designation||(role&&ROLES[role]?ROLES[role].label:"")}</span><span class="xs faint">${label||""}${at?" · "+fmtD(at):""}</span></div>`;
 }
 function ApprovalSigns({req,state}){
   const ai=flowOf(req).findIndex(s=>s.key==="approved");   // a signature after the final approval prints in part 2
@@ -5571,17 +5590,28 @@ const PersonPick=({users,value,onChange,other})=>html`<select class="select" val
 /* a hand-over list is right when, for every item, the people together get exactly the issued quantity */
 function handoverOk(items,rows){ return rows.every(h=>h.qty>0&&Number.isInteger(h.qty)&&(h.uid||String(h.name||"").trim().length>=3))&&items.every((it,i)=>rows.filter(h=>h.i===i).reduce((t,h)=>t+h.qty,0)===Number(it.qty)); }
 console.assert(handoverOk([{qty:5}],[{i:0,uid:"a",qty:3},{i:0,name:"Ali Raza",qty:2}])&&!handoverOk([{qty:5}],[{i:0,uid:"a",qty:4}])&&!handoverOk([{qty:5}],[{i:0,uid:"a",qty:5},{i:0,name:"x",qty:0}])&&!handoverOk([{qty:2},{qty:1}],[{i:0,uid:"a",qty:2}]),"handoverOk: every item fully handed over, every row a person and a whole number");
+/* the Store Officer picked the wrong person at issue: change the name, with a reason that stays in the history */
+function ReceiverFix({req,users,A}){
+  const [on,setOn]=useState(false); const [rcv,setRcv]=useState(""); const [rname,setRname]=useState(""); const [why,setWhy]=useState("");
+  const ok=!!rcv&&(rcv!=="other"||!!rname.trim())&&why.trim().length>=3&&rcv!==req.receiverId;
+  if(!on) return html`<div class="no-print"><button type="button" class="btn btn-ghost btn-sm" onClick=${()=>setOn(true)}><${Icon} name="edit"/>Correct the receiver</button></div>`;
+  return html`<div class="card no-print" style="padding:12px"><div class="stack" style="gap:10px"><b class="sm">Correct the receiver · now: ${req.receiver||"—"}</b>
+    <div class="grid2"><${Field} label="Who really received the items"><${PersonPick} users=${users} value=${rcv} onChange=${setRcv} other/>${rcv==="other"&&html`<input class="input" style="margin-top:6px" maxlength="120" placeholder="Full name of the person" value=${rname} onInput=${e=>setRname(e.target.value)}/>`}<//>
+      <${Field} label="Reason (kept in the history)"><input class="input" maxlength="200" value=${why} onInput=${e=>setWhy(e.target.value)} placeholder="Wrong name picked…"/><//></div>
+    <div class="row"><button class="btn btn-ghost" onClick=${()=>setOn(false)}>Cancel</button><span class="grow"/><button class="btn btn-primary" disabled=${!ok} onClick=${()=>{ A.correctReceiver(req.id,{receiverId:rcv==="other"?"":rcv,receiverName:rcv==="other"?rname.trim():"",reason:why}); setOn(false); }}><${Icon} name="check"/>Save the correction</button></div></div></div>`;
+}
 function IssueForm({users,defaultId,items,onCancel,onSave}){
-  const [vehicle,setVehicle]=useState(""); const [driver,setDriver]=useState(""); const [note,setNote]=useState(""); const [rcv,setRcv]=useState(defaultId||"");
+  const [vehicle,setVehicle]=useState(""); const [driver,setDriver]=useState(""); const [note,setNote]=useState(""); const [rcv,setRcv]=useState(defaultId||""); const [rname,setRname]=useState("");   // rcv "other" = a person with no sign-in, named in rname
   /* several people (optional): each row = one person and how many of one item they received */
   const list=items||[]; const [many,setMany]=useState(false); const [rows,setRows]=useState([]);
-  const startMany=()=>{ setRows(list.map((it,i)=>({i,uid:rcv,name:"",other:false,qty:Number(it.qty)||0}))); setMany(true); };
+  const startMany=()=>{ setRows(list.map((it,i)=>({i,uid:rcv==="other"?"":rcv,name:rcv==="other"?rname:"",other:rcv==="other",qty:Number(it.qty)||0}))); setMany(true); };
   const setRow=(k,patch)=>setRows(r=>r.map((x,j)=>j===k?{...x,...patch}:x));
-  const ok=!!rcv&&(!many||handoverOk(list,rows.map(r=>({...r,uid:r.other?"":r.uid}))));
-  const why=!rcv?"Choose who receives the items first":many&&!ok?"Each item must be handed over in full: give every row a person and a quantity, and make the quantities add up":"";
-  return html`<div class="stack"><${Field} label=${many?"Main receiver (accepts and signs for the whole GIN in the portal)":"Issued to (receives the items, accepts and signs in the portal)"}><${PersonPick} users=${users} value=${rcv} onChange=${setRcv}/><//>
+  const ok=!!rcv&&(rcv!=="other"||!!rname.trim())&&(!many||handoverOk(list,rows.map(r=>({...r,uid:r.other?"":r.uid}))));
+  const why=!rcv||(rcv==="other"&&!rname.trim())?"Choose who received the items first":many&&!ok?"Each item must be handed over in full: give every row a person and a quantity, and make the quantities add up":"";
+  return html`<div class="stack"><${Field} label=${many?"Main receiver (named on the GIN)":"Received by (the person the items are handed to)"}><${PersonPick} users=${users} value=${rcv} onChange=${setRcv} other/>${rcv==="other"&&html`<input class="input" style="margin-top:6px" maxlength="120" placeholder="Full name of the person" value=${rname} onInput=${e=>setRname(e.target.value)}/>`}<//>
+    <div class="notice notice-info"><${Icon} name="check"/><span>Saving completes the request. Nobody has to accept in the portal: print the GIN and have the receiver sign it.</span></div>
     ${!many&&list.length>0&&html`<div><button type="button" class="btn btn-ghost btn-sm" onClick=${startMany}><${Icon} name="plus"/>Issue to more than one person</button></div>`}
-    ${many&&html`<div class="stack" style="gap:10px"><div class="sm muted">Who received how many. Every item must add up to the issued quantity. The main receiver accepts in the portal; everyone signs on the printed GIN.</div>
+    ${many&&html`<div class="stack" style="gap:10px"><div class="sm muted">Who received how many. Every item must add up to the issued quantity. Everyone signs on the printed GIN.</div>
       ${list.map((it,i)=>{ const mine=rows.map((r,k)=>({...r,k})).filter(r=>r.i===i), got=mine.reduce((t,r)=>t+(Number(r.qty)||0),0), want=Number(it.qty)||0;
         return html`<div class="card" style="padding:12px"><div class="row between wrap"><b>${it.name}</b><span class=${"sm "+(got===want?"muted":"")} style=${got===want?"":"color:var(--bad)"}>${got} of ${want} ${it.uom||""} handed over</span></div>
           ${mine.map(r=>html`<div class="row wrap" style="gap:8px;margin-top:8px;align-items:flex-start"><div class="grow" style="min-width:200px"><${PersonPick} users=${users} value=${r.other?"other":r.uid} onChange=${v=>setRow(r.k,v==="other"?{other:true,uid:""}:{other:false,uid:v,name:""})} other/>${r.other&&html`<input class="input" style="margin-top:6px" maxlength="120" placeholder="Full name of the person" value=${r.name} onInput=${e=>setRow(r.k,{name:e.target.value})}/>`}</div>
@@ -5589,7 +5619,7 @@ function IssueForm({users,defaultId,items,onCancel,onSave}){
             <button type="button" class="iconbtn" aria-label="Remove this person" disabled=${mine.length<=1} title=${mine.length<=1?"An item needs at least one person":""} onClick=${()=>setRows(x=>x.filter((_,j)=>j!==r.k))}><${Icon} name="trash"/></button></div>`)}
           <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" onClick=${()=>setRows(x=>[...x,{i,uid:"",name:"",other:false,qty:Math.max(0,want-got)}])}><${Icon} name="plus"/>Add person</button></div>`; })}
       <div><button type="button" class="btn btn-ghost btn-sm" onClick=${()=>{setMany(false);setRows([]);}}>Issue everything to one person</button></div></div>`}<div class="grid3"><${Field} label="Vehicle no. (gate pass)"><input class="input" placeholder="LEA-123" value=${vehicle} onInput=${e=>setVehicle(e.target.value)}/><//><${Field} label="Driver / carrier"><input class="input" placeholder="Name" value=${driver} onInput=${e=>setDriver(e.target.value)}/><//><${Field} label="Note"><input class="input" placeholder="Handed to…" value=${note} onInput=${e=>setNote(e.target.value)}/><//></div>
-    <div class="row"><button class="btn btn-ghost" onClick=${onCancel}>Back</button><span class="grow"/>${why&&html`<span class="sm muted">${why}</span>`}<button class="btn btn-primary" disabled=${!ok} title=${why} onClick=${()=>onSave({vehicle:vehicle||"Hand carry",driver:driver||"—",note,receiverId:rcv,handover:many?rows.map(r=>({i:r.i,uid:r.other?"":r.uid,name:r.other?r.name.trim():"",qty:Number(r.qty)})):null})}><${Icon} name="truck"/>Issue & send for acceptance</button></div></div>`;
+    <div class="row"><button class="btn btn-ghost" onClick=${onCancel}>Back</button><span class="grow"/>${why&&html`<span class="sm muted">${why}</span>`}<button class="btn btn-primary" disabled=${!ok} title=${why} onClick=${()=>onSave({vehicle:vehicle||"Hand carry",driver:driver||"—",note,receiverId:rcv==="other"?"":rcv,receiverName:rcv==="other"?rname.trim():"",handover:many?rows.map(r=>({i:r.i,uid:r.other?"":r.uid,name:r.other?r.name.trim():"",qty:Number(r.qty)})):null})}><${Icon} name="truck"/>Issue & complete</button></div></div>`;
 }
 
 /* ---------- Printable document (GRN / GDN / PO / RFQ / movement) ---------- */
@@ -5634,6 +5664,7 @@ function DocModal({id,state,user,A,onClose,openReq}){
       <div class="split" style="align-items:center"><div class="signs">
         ${sign(doc.byId?{uid:doc.byId,by:doc.by,at:doc.at}:{by:doc.by,at:doc.at},"Prepared by","store_officer")}
         ${doc.type==="BEN"?html`<${SignBox} state=${state} name=${doc.beneficiary&&doc.beneficiary.name} designation="Beneficiary" label="thumb impression"/>${doc.repId&&html`<${SignBox} state=${state} userId=${doc.repId} name=${doc.repName} label=${doc.accepted?"Confirmed by department representative":"Representative · waiting to confirm"} at=${doc.accepted&&doc.accepted.at}/>`}`
+          :isIssue&&req&&req.storeReceipt?html`<${SignBox} state=${state} blank userId=${req.receiverId} name=${req.receiver} designation="Receiver" label="Received by · signs here"/>`
           :isIssue&&req?sign(stageEv(req,"closed")||{uid:req.receiverId||req.requesterId,by:req.receiver||req.requester},req.stage==="closed"?"Received & accepted by":"Received by · waiting for acceptance","hod")
           :doc.repId?html`<${SignBox} state=${state} userId=${doc.repId} name=${doc.repName} label=${doc.accepted?"Received & accepted by":"Received by · waiting for acceptance"} at=${doc.accepted&&doc.accepted.at}/>`:html`<${SignBox} state=${state} label="Verified by"/>`}
         ${req?sign(stageEv(req,"approved"),"Approved by","president"):html`<${SignBox} state=${state} label="Approved by" role="president"/>`}
@@ -5848,8 +5879,9 @@ function Procurement({state,user,A,openReq,openDoc,readOnly}){
     ${isHod&&!readOnly&&html`<div class="grid4"><${Kpi} label="My open requests" value=${all.filter(r=>r.status==="active"&&r.stage!=="closed").length} tone="brand"/><${Kpi} label="Waiting for approval" value=${all.filter(r=>r.status==="active"&&["submitted","budget","rec_hr","rec_rm"].includes(r.stage)).length} tone="warn"/><${Kpi} label="Being procured" value=${all.filter(r=>r.status==="active"&&["approved","rfq","committee","po","grn"].includes(r.stage)).length}/><${Kpi} label="Ready to receive" value=${all.filter(r=>r.status==="active"&&r.stage==="issued").length} tone=${all.some(r=>r.status==="active"&&r.stage==="issued")?"ok":""}/></div>`}
     ${isHod&&!readOnly&&html`<${NewRequest} type="procurement" user=${user} state=${state} A=${A} onDone=${openReq}/>`}
     ${!isHod&&mine.length>0&&html`<${Card} title=${`Action needed (${mine.length})`} desc="Procurement requests waiting on you"><div class="list">${mine.map(r=>html`<button class="item" onClick=${()=>openReq(r.id)}><div class="t"><b class="id">${r.id}</b><${Tag} tone=${statusTone(r)} dot>${nextStage(r).label}</${Tag}>${isEscalated(r)&&html`<${Tag} tone="bad">Late</${Tag}>`}<span class="grow"/><b class="num">${pkr(reqTotal(r))}</b></div><div class="m">${r.purpose} · ${r.dept}</div></button>`)}</div><//>`}
-    <${Card} title=${isHod?"My department's procurement requests":"All procurement requests"} desc="HOD → Finance (budget) → Manager Admin & HR → Regional Manager → President → Admin Officer (RFQ / direct) → Committee → PO → GRN-P → GIN → HOD. PO = purchase order · GRN-P = goods received note (the store confirms delivery) · GIN = goods issue note (the store hands the items over)." right=${bar}>
+    <${Card} title=${isHod?"My department's procurement requests":"All procurement requests"} desc="HOD → Finance (budget) → Manager Admin & HR → Regional Manager → President → Admin Officer (RFQ / direct) → Committee → PO → GRN-P → GIN (the store records who received). PO = purchase order · GRN-P = goods received note (the store confirms delivery) · GIN = goods issue note (the store hands the items over)." right=${bar}>
       <${RequestTable} rows=${rows} openReq=${openReq} showDept=${!isHod}/><//>
+    <${DeptIssues} state=${state} user=${user} openDoc=${openDoc}/>
     ${!isHod&&html`<${Card} title="Purchase orders" desc="Issued from competitive statements · tax is only what the Admin Officer ticked and typed on the quotation" right=${state.pos.length>5&&boxPo}>${state.pos.length?html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>PO</th><th>Vendor</th><th>Request</th><th class="r">Net payable</th><th>Status</th><th class="r">Delivery by</th></tr></thead><tbody>${state.pos.map(p=>{ const v=state.vendors.find(v=>v.id===p.vendorId)||{}; return hitPo([p.id,v.name,p.requestId,p.status])&&html`<tr class="click" onClick=${()=>openDoc(p.id)}><td><b class="id">${p.id}</b></td><td>${v.name}</td><td class="id sm">${p.requestId}</td><td class="r num bold">${fmt(p.net)}</td><td><${Tag} tone=${p.status==="Received"?"ok":"warn"} dot>${p.status}</${Tag}></td><td class="r sm">${fmtD(p.deliveryBy)}</td></tr>`; })}</tbody></table></div>`:html`<${Empty} title="No purchase orders yet"/>`}<//>`}
   </div>`;
 }
@@ -6020,7 +6052,8 @@ function Store({state,user,A,openReq,openDoc,readOnly,focusItem}){
         <div style="margin-top:12px"><b class="sm">Ledger (in / out / balance)</b><${Ledger} itemId=${selItem.id} state=${state} openDoc=${openDoc}/></div><//>`
         :html`<${Card} title="Bin card"><${Empty} title="Select an item">The ledger and QR bin card appear here.<//><//>`}
     </div>`}
-    ${(tab==="requests"||isHod)&&html`<${Card} title=${isHod?"My department's store requests":"Store issue requests"} desc="HOD → Store Officer (confirm items) → Manager Admin & HR → Regional Manager → President → GIN issue → HOD" right=${bar}><${RequestTable} rows=${rows} openReq=${openReq} showDept=${!isHod}/><//>`}
+    ${(tab==="requests"||isHod)&&html`<${Card} title=${isHod?"My department's store requests":"Store issue requests"} desc="HOD → Store Officer (confirm items) → Manager Admin & HR → Regional Manager → President → GIN issue (the store records who received)" right=${bar}><${RequestTable} rows=${rows} openReq=${openReq} showDept=${!isHod}/><//>`}
+    ${(tab==="requests"||isHod)&&html`<${DeptIssues} state=${state} user=${user} openDoc=${openDoc}/>`}
     ${tab==="assets"&&!isHod&&html`<${Card} title="Fixed-asset register" desc=${`IT items and anything valued at ${pkr(state.settings.assetThreshold||50000)} or more receive an asset tag at goods receipt and follow their custodian when issued`}>${(state.assets||[]).length?html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Asset tag</th><th>Asset</th><th class="r">Value</th><th>Status</th><th>Custodian</th><th>Location</th><th class="r">Since</th></tr></thead><tbody>${state.assets.map(a=>html`<tr><td><b class="id">${a.tag}</b>${a.grn&&html`<div class="xs faint id">${a.grn}</div>`}</td><td><b>${a.name}</b>${a.serial&&html`<div class="xs faint">S/N ${a.serial}</div>`}</td><td class="r num">${fmt(a.value)}</td><td><${Tag} tone=${a.status==="Issued"?"info":"ok"} dot>${a.status}</${Tag}></td><td class="sm">${a.custodian}</td><td class="sm">${a.location}</td><td class="r sm nowrap">${fmtD(a.issuedAt||a.at)}</td></tr>`)}</tbody></table></div>`:html`<${Empty} title="No assets yet"/>`}<//>`}
     ${tab==="docs"&&!isHod&&html`<${Card} title="Store documents" desc="GRN-P (purchase), GDN-D (donation in kind), GIN (goods issuance note) + gate pass, comparative statements, regret letters, transfers, returns, disposals, stock counts — each with a verifiable QR">
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Document</th><th>Type</th><th>Reference</th><th class="r">Amount</th><th>By</th><th class="r">Date</th></tr></thead><tbody>${state.docs.map(d=>html`<tr class="click" onClick=${()=>openDoc(d.id)}><td><b class="id">${d.id}</b>${d.gatePass&&html`<div class="xs faint id">${d.gatePass}</div>`}</td><td><${Tag} tone=${(d.type.startsWith("GRN")||d.type==="GDN-D")?"ok":d.type==="GIN"?"info":d.type==="BEN"?"violet":d.type==="DIS"?"bad":"neutral"}>${d.type}</${Tag}></td><td class="sm">${d.ref}</td><td class="r num">${fmt(d.amount)}</td><td class="sm">${d.by}</td><td class="r sm nowrap">${fmtD(d.at)}</td></tr>`)}</tbody></table></div><//>`}
@@ -6241,8 +6274,31 @@ function movementRows(state,kind,range){
       :{doc:d,date:d.at,excel:excelNo(d),type:d.type,item:l.item,cond:l.condition||"",qty:l.qty,uom:l.uom,party:d.to||(d.beneficiary?d.beneficiary.name+" · "+d.beneficiary.village:r?r.dept:""),purpose:d.purpose||(d.beneficiary?d.beneficiary.purpose:r?r.purpose:"")}; }))
     .sort((a,b)=>a.date<b.date?1:-1);
 }
+/* What the store handed over, to whom and when (asked 2026-12-17): one line per item and person, from the requests this
+   person may see, so a department head gets only the departments they look after. */
+function issueRows(state,user){
+  return visibleRequests(user,state.requests).filter(r=>r.links&&r.links.issue&&!r.placedInStore&&["issued","closed"].includes(r.stage)).flatMap(r=>{
+    const ev=[...r.timeline].reverse().find(t=>t.stage==="issued")||{}; const hand=Array.isArray(r.handover)&&r.handover.length?r.handover:null;
+    const ru=r.receiverId&&state.users.find(u=>u.id===r.receiverId);
+    const base={req:r.id,gin:r.links.issue,date:ev.at||r.createdAt,dept:r.dept,by:ev.by||"—",wait:r.stage!=="closed"};
+    return hand?hand.map(h=>({...base,item:h.item,qty:h.qty,uom:h.uom||"",to:h.name,desig:h.desig||""}))
+      :r.items.map(it=>({...base,item:it.name,qty:it.qty,uom:it.uom||"",to:r.receiver||r.requester,desig:(ru&&ru.designation)||""})); }).sort((a,b)=>a.date<b.date?1:-1);
+}
+function DeptIssues({state,user,openDoc}){
+  const [q,setQ]=useState(""); const [dept,setDept]=useState("all"); const [from,setFrom]=useState(""); const [to,setTo]=useState(""); const box=useRef(null);
+  const all=issueRows(state,user); const depts=[...new Set(all.map(r=>r.dept))].sort(); const day=iso=>new Date(iso).toLocaleDateString("en-CA");
+  const rows=all.filter(r=>(dept==="all"||r.dept===dept)&&(!from||day(r.date)>=from)&&(!to||day(r.date)<=to)&&(!q||[r.item,r.to,r.by,r.gin,r.req,r.dept].join(" ").toLowerCase().includes(q.trim().toLowerCase())));
+  const many=depts.length>1;
+  const xlsx=async()=>{ try{ await loadScript(XLSX_URL); const ws=XLSX.utils.aoa_to_sheet([["Date","Item","Qty","Unit","Department","Received by","Designation","Issued by","GIN","Request"],...rows.map(r=>[fmtD(r.date),r.item,r.qty,r.uom,r.dept,r.to,r.desig,r.by,r.gin,r.req])]);
+    const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"Issued"); XLSX.writeFile(wb,`AKF-Issued-to-departments-${nowISO().slice(0,10)}.xlsx`); }catch(e){ window.__toast&&window.__toast(e.message,"bad"); } };
+  return html`<div ref=${box}><${Card} title=${user.role==="hod"&&!many?"Issued to my department":"Issued to departments"} desc=${`${rows.length} line${rows.length===1?"":"s"} · what the store handed over, to whom and when · click a line to open its GIN`}
+    right=${html`<div class="row wrap no-print">${many&&html`<select class="select" style="max-width:170px" aria-label="Department" value=${dept} onChange=${e=>setDept(e.target.value)}><option value="all">All departments</option>${depts.map(d=>html`<option>${d}</option>`)}</select>`}<input class="input" type="date" aria-label="From date" style="max-width:150px" value=${from} onInput=${e=>setFrom(e.target.value)}/><input class="input" type="date" aria-label="To date" style="max-width:150px" value=${to} onInput=${e=>setTo(e.target.value)}/><input class="input" placeholder="Search…" value=${q} onInput=${e=>setQ(e.target.value)} style="max-width:160px"/><button class="btn btn-ghost btn-sm" disabled=${!rows.length} onClick=${xlsx}><${Icon} name="download"/>Excel</button><button class="btn btn-ghost btn-sm" disabled=${!rows.length} onClick=${()=>printNode(box.current)}><${Icon} name="print"/>Print</button></div>`}>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Item</th><th class="r">Qty</th>${many&&html`<th>Department</th>`}<th>Received by</th><th>Issued by</th><th>GIN</th></tr></thead>
+      <tbody>${rows.map(r=>html`<tr class="click" tabindex="0" title=${"Open "+r.gin} onClick=${()=>openDoc(r.gin)} onKeyDown=${e=>{ if(e.key==="Enter") openDoc(r.gin); }}><td class="sm nowrap">${fmtD(r.date)}</td><td><b>${r.item}</b></td><td class="r num bold">${fmt(r.qty)} <span class="faint" style="font-weight:600">${r.uom}</span></td>${many&&html`<td class="sm">${r.dept}</td>`}<td>${r.to}${r.desig&&html`<div class="xs faint">${r.desig}</div>`}${r.wait&&html`<div><${Tag} tone="warn">Waiting for acceptance</${Tag}></div>`}</td><td class="sm">${r.by}</td><td><b class="id xs">${r.gin}</b><div class="xs faint id">${r.req}</div></td></tr>`)}
+      ${!rows.length&&html`<tr><td colspan="7"><div class="empty" style="padding:16px">${all.length?"Nothing matches.":"Nothing has been issued yet."}</div></td></tr>`}</tbody></table></div><//></div>`;
+}
 /* a GIN sent to an employee: true while they have not accepted it, false once accepted, null when no one has to accept */
-const ginWait=(state,doc)=>{ if(doc.repId) return !doc.accepted; const r=doc.receiverId&&state.requests.find(x=>x.links&&x.links.issue===doc.id&&x.receiverId); return r?r.stage!=="closed":null; };
+const ginWait=(state,doc)=>{ if(doc.repId) return !doc.accepted; const r=doc.receiverId&&state.requests.find(x=>x.links&&x.links.issue===doc.id&&x.receiverId); return r&&!r.storeReceipt?r.stage!=="closed":null; };
 function StockMovements({kind,state,openDoc}){
   const [period,setPeriod]=useState(fiscalYears(state)[0].key); const [type,setType]=useState("all"); const [q,setQ]=useState("");
   const range=periodRange(state,period);
