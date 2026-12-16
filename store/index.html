@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-fJnv2oKu1cM3nF4CI1WUKx7f19aQWOQqH8rfd1pUL5s='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-4Yqts73NeWl3tyaxFgUpm6zV5Hgj8asy02hHcyl0Dis='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -1055,6 +1055,11 @@ table.tk-eg tr.sum td{border-top:2px solid var(--line);padding-top:6px}
 .mef-sign>b{font-size:var(--jz-fs-help, 12px);font-weight:900;letter-spacing:.04em;text-transform:uppercase}
 .mef-signed{display:flex;align-items:center;gap:5px;font-size:var(--jz-fs-help, 12px);font-weight:800;color:#0F8A5F;flex-wrap:wrap}.mef-signed svg{width:13px;height:13px}.mef-signed small{color:#71717a;font-weight:600}
 .mef-line{border-top:1px solid #3f3f46;padding-top:5px;font-size:var(--jz-fs-help, 12px);font-weight:600;margin-top:6px}
+/* the one-page print (.mef-p1): the frame is A4-narrow, so the phone layout would apply; these rows keep the form look */
+.mef-p1 .mef-row{grid-template-columns:repeat(12,minmax(0,1fr))!important}.mef-p1 .mef-row .w5,.mef-p1 .mef-row .w6{grid-column:span 12!important}.mef-p1 .r1 .w2,.mef-p1 .r1 .w3{grid-column:span 4!important}.mef-p1 .r2 .w3{grid-column:span 6!important}
+/* less air on paper, so a long list shrinks less */
+.mef-p1 .mef-todo{gap:4px;padding:6px 8px}.mef-p1 .mef-todo ol,.mef-p1 .mef-todo-sec{gap:2px}.mef-p1 .mef-todo li{padding:1px 8px}.mef-p1 .tk-evassigned{padding:0 8px}.mef-p1 .mef-head{padding:4px 12px}.mef-p1 .mef-head>img{width:60px;height:60px}.mef-p1 .mef-iso img{height:44px}.mef-p1 .mef-f{min-height:26px}.mef-p1 .mef-apprs{margin-top:6px!important}
+.mef-p1 *,.mef-apprs *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .mef-foot{text-align:center;font-size:var(--jz-fs-help, 12px);color:#71717a;padding:5px;background:#fbfbfb}
 @media (max-width:760px){.mef-row{grid-template-columns:minmax(0,1fr)}.mef-row>*{grid-column:auto!important}.mef-signs{grid-template-columns:repeat(2,minmax(0,1fr))}.mef-sign:nth-child(3){border-left:0}.mef-head>img{width:56px;height:56px}.mef-iso img{height:40px}.mef-titles b{font-size:var(--jz-fs-body, 14px)}}
 @media print{.tk-mef{border:0;font-size:var(--jz-fs-help, 12px)}.tk-mef .mef-grid{min-width:0;grid-template-columns:18px minmax(0,1fr) 70px 110px!important;padding:3px 6px}.tk-mef .mef-sections{gap:5px;padding:5px}.tk-mef .mef-add textarea{height:70px}}
@@ -4386,10 +4391,12 @@ const Card = ({title,desc,right,children,cls=""}) => html`<section class=${"card
 /* ---------- Print only the open area ----------
    The chosen node is cloned into #print-root and only that is printed.
    With a dialog open, the dialog is printed; otherwise the current page (no sidebar). */
+const keepSel=(from,to)=>{ const b=to.querySelectorAll("select"); from.querySelectorAll("select").forEach((x,i)=>{ if(!b[i]) return; [...b[i].options].forEach((o,j)=>j===x.selectedIndex?o.setAttribute("selected",""):o.removeAttribute("selected"));
+  if(x.selectedIndex<0) b[i].prepend(new Option("","",true,true)); }); };   // nothing chosen stays empty, not the first name
 function printNode(node,part1){
   if(!node){ window.print(); return; }
   let root=document.getElementById("print-root"); if(!root){ root=document.createElement("div"); root.id="print-root"; document.body.appendChild(root); }
-  const clone=node.cloneNode(true); clone.querySelectorAll(".no-print,.modal-f,.card-print,.close"+(part1?",.p2":"")).forEach(n=>n.remove());
+  const clone=node.cloneNode(true); keepSel(node,clone); clone.querySelectorAll(".no-print,.modal-f,.card-print,.close"+(part1?",.p2":"")).forEach(n=>n.remove());
   if(part1){ const h=document.createElement("p"); h.style.cssText="font-weight:700;margin:6px 0"; h.textContent="Part 1 of 2: request and approvals, up to the final approval (for the payment file)"; const b=clone.querySelector(".modal-b"); if(b) b.prepend(h); }
   node.querySelectorAll("canvas").forEach((c,i)=>{ const cc=clone.querySelectorAll("canvas")[i]; if(cc){ const img=document.createElement("img"); img.src=c.toDataURL(); img.style.maxWidth="100%"; cc.replaceWith(img); } });
   root.innerHTML=""; root.appendChild(clone); document.body.classList.add("printing-area");
@@ -4406,13 +4413,13 @@ console.assert(fitPage(()=>800,1000)===1&&Math.abs(fitPage(z=>2000*z*z,1000)-.70
 /* A request prints from its own hidden frame that is exactly as wide as an A4 page, so what is measured is what is printed.
    Part 1 (to the final approval, for the payment file) is shrunk until it fits ONE page.
    The full form is part 1 on page 1 and everything after the approval on page 2: always two pages (asked 2026-12-09). */
-async function printReq(modal,part1,name){
+async function printReq(modal,part1,name,label){   // label: the line under the header of a one-part print ("" = none)
   if(!modal) return; const W=718,H=1036;   // A4 less 10 mm margins in CSS px, a little under 1047 for safety
   const src=modal.querySelector(".modal-b"), head=modal.querySelector(".modal-h"); if(!src) return printNode(modal,part1);
   const copy=()=>{ const c=src.cloneNode(true); src.querySelectorAll("canvas").forEach((cv,i)=>{ const cc=c.querySelectorAll("canvas")[i]; if(cc){ const im=document.createElement("img"); try{ im.src=cv.toDataURL(); }catch(e){} im.style.maxWidth="100%"; cc.replaceWith(im); } });
     c.querySelectorAll(".no-print,.card-print,.close").forEach(n=>n.remove()); return c; };
   const only2=el=>[...el.children].forEach(c=>{ if(c.matches(".p2,thead,.print-only")) return; if(c.querySelector(".p2")) only2(c); else c.remove(); });
-  const a=copy(); a.querySelectorAll(".p2").forEach(n=>n.remove()); const parts=[[a,part1?"Part 1 of 2: request and approvals, up to the final approval (for the payment file)":"Part 1 of 2: request and approvals, up to the final approval"]];
+  const a=copy(); a.querySelectorAll(".p2").forEach(n=>n.remove()); const parts=[[a,label!=null?label:part1?"Part 1 of 2: request and approvals, up to the final approval (for the payment file)":"Part 1 of 2: request and approvals, up to the final approval"]];
   if(!part1){ const b=copy(); only2(b); parts.push([b,"Part 2 of 2: the steps after the final approval, and the approval log"]); }
   const f=document.createElement("iframe"); f.setAttribute("aria-hidden","true"); f.tabIndex=-1; f.style.cssText="position:fixed;left:-10000px;top:0;border:0;width:"+W+"px;height:"+H+"px";
   document.body.appendChild(f); const d=f.contentDocument;
@@ -4438,12 +4445,12 @@ async function printReq(modal,part1,name){
   const root=d.createElement("div"); root.id="print-root"; d.body.appendChild(root);
   const pages=parts.map(([body,label])=>{ const pg=d.createElement("div"); pg.className="pf"; const m=d.createElement("div"); m.className="modal";
     if(head){ const h=head.cloneNode(true); h.querySelectorAll(".close").forEach(n=>n.remove()); m.appendChild(d.importNode(h,true)); }
-    const b=d.importNode(body,true); const t=d.createElement("p"); t.className="pf-part"; t.textContent=label; const ph=b.querySelector(".print-only"); if(ph) ph.after(t); else b.prepend(t);
+    const b=d.importNode(body,true); if(label){ const t=d.createElement("p"); t.className="pf-part"; t.textContent=label; const ph=b.querySelector(".print-only"); if(ph) ph.after(t); else b.prepend(t); }
     m.appendChild(b); pg.appendChild(m); root.appendChild(pg); return [pg,m]; });
   await Promise.all(waits); try{ await d.fonts.ready; }catch(e){}
   await Promise.all([...d.images].map(i=>i.complete?0:new Promise(r=>{ i.onload=i.onerror=r; setTimeout(r,3000); })));
   /* shrink each part until it is one page tall: a wider box at a smaller zoom keeps the page full width */
-  pages.forEach(([pg,m])=>{ const tall=z=>{ m.style.zoom=z; m.style.width=(W/z)+"px"; return pg.getBoundingClientRect().height; }; tall(fitPage(tall,H)); pg.style.height=H+"px"; });
+  pages.forEach(([pg,m])=>{ const tall=z=>{ m.style.zoom=z; m.style.setProperty("width",(W/z)+"px","important"); return pg.getBoundingClientRect().height; }; tall(fitPage(tall,H)); pg.style.height=H+"px"; });
   const t0=document.title; document.title=name; let over=false;
   const done=()=>{ if(over) return; over=true; document.title=t0; setTimeout(()=>f.remove(),500); };
   f.contentWindow.addEventListener("afterprint",done); window.addEventListener("focus",()=>setTimeout(done,1500),{once:true});
@@ -8528,6 +8535,11 @@ function EventModal({ekey,tab,setTab,state,user,A,open,onClose,onCreated,openNew
     if(editable&&!A.eSave(orig.key,fields(),true)) return;
     A.tCreate({...(todo.length>1?taskOfMany(todo):taskOf(todo[0])),assigneeId:p.id,dept:tUDept(p),recurring:"none"}); };
   const printForm=()=>{ const n=document.querySelector(".tk-mef"); if(n) printNode(n); else window.print(); };
+  /* ONE page: the form as on screen down to "Tasks to be done" (who has each item and its state), then the approvals; the 36-row sections are left out (asked 2026-12-16) */
+  const printSheet=()=>{ const n=document.querySelector(".tk-mef"); if(!n) return; const c=n.cloneNode(true); keepSel(n,c); c.classList.add("mef-p1");
+    c.querySelectorAll(".mef-sections,.mef-add,.mef-f select[title]").forEach(x=>x.remove());
+    const box=document.createElement("div"), b=document.createElement("div"); b.className="modal-b"; b.appendChild(c); box.appendChild(b);
+    printReq(box,true,printName(`${orig.id} ${d.title} tasks`),""); };
   const Chk=({on})=>html`<span class=${"mef-box"+(on?" on":"")}>${on&&html`<${Icon} name="check"/>`}</span>`;
 
   const form=html`<div class="tk-mef">
@@ -8556,7 +8568,7 @@ function EventModal({ekey,tab,setTab,state,user,A,open,onClose,onCreated,openNew
         ${EV_SECTIONS.map(sec=>{ const ks=sec.items.map((_,i)=>sec.id+"_"+i).filter(k=>(d.checklist[k]||{}).checked); if(!ks.length) return "";
           return html`<div class="mef-todo-sec"><em style=${"background:"+sec.color}>${sec.short}</em><ol>${ks.map(k=>{ const c=item(k); const def=tEvItemDef(k).item; const task=et.find(t=>tCovers(t,k));
             return html`<li class=${isNew?"":task?"given":"need"}><span><b>${tEvItemText(k,c)}${def&&def.isCollab&&d.collab?": "+d.collab:""}</b>${c.qty?" · Qty / Req: "+c.qty:""}${c.remarks?" · "+c.remarks:""}</span>
-              ${!isNew&&(task?html`<button type="button" class="tk-evassigned no-print" title=${task.title} onClick=${()=>{ onClose(); open(task.key); }}><${Icon} name=${task.stage==="06"?"check":"user"}/>${tName(state,task.assigneeId)} · ${tItemState(task,k)}</button>`
+              ${!isNew&&(task?html`<button type="button" class="tk-evassigned" title=${task.title} onClick=${()=>{ onClose(); open(task.key); }}><${Icon} name=${task.stage==="06"?"check":"user"}/>${tName(state,task.assigneeId)} · ${tItemState(task,k)}</button>`
                 :html`<span class="mef-need">Not assigned</span>${canAssign&&html`<button type="button" class="btn btn-primary btn-sm no-print" onClick=${()=>assign(k)}><${Icon} name="user"/>Assign</button>`}`)}</li>`; })}</ol></div>`; })}
         ${(d.additional||"").trim()&&html`<div class="mef-todo-add"><b>Also asked (special requirements): </b>${d.additional}</div>`}
       </div>`}</div>
@@ -8577,10 +8589,10 @@ function EventModal({ekey,tab,setTab,state,user,A,open,onClose,onCreated,openNew
         </div>`; })}</div></div>`)}</div>
     <div class="mef-add"><div class="mef-sec-h dark"><span><i/>6. ADDITIONAL / SPECIAL REQUIREMENTS</span><small>ONE BIG SPACE</small></div>
       <textarea value=${d.additional} disabled=${dis} placeholder="Write any department-specific extra requirements here if not covered above..." onInput=${e=>set("additional",e.target.value)}/></div>
-    <div class="row wrap no-print" style="gap:8px;margin:12px 0 4px">${evSteps().map(st=>{ const a=!isNew&&(orig.approvals||{})[st.id]; const can=!isNew&&TR.canSignEvent(orig,st.id,user);   /* approvals are recorded in the system: no signature boxes on the form */
+    <div class="row wrap mef-apprs" style="gap:8px;margin:12px 8px 4px">${evSteps().map(st=>{ const a=!isNew&&(orig.approvals||{})[st.id]; const can=!isNew&&TR.canSignEvent(orig,st.id,user);   /* approvals are recorded in the system: no signature boxes on the form */
       return html`<${Tag} tone=${a?"ok":"neutral"}>${st.label} ${st.who}: ${a?tName(state,a.who)+" · "+fmtD(a.at):"pending"}</${Tag}>
-        ${!a&&st.id==="requested"&&!isNew&&orig.status==="draft"&&editable?html`<button type="button" class="btn btn-primary btn-sm" onClick=${()=>A.eSubmit(orig.key,fields())}><${Icon} name="send"/>Send for approval</button>`:""}
-        ${!a&&can?html`<button type="button" class="btn btn-primary btn-sm" onClick=${()=>A.eSign(orig.key,st.id)}><${Icon} name="approve"/>Sign</button>`:""}`; })}</div>
+        ${!a&&st.id==="requested"&&!isNew&&orig.status==="draft"&&editable?html`<button type="button" class="btn btn-primary btn-sm no-print" onClick=${()=>A.eSubmit(orig.key,fields())}><${Icon} name="send"/>Send for approval</button>`:""}
+        ${!a&&can?html`<button type="button" class="btn btn-primary btn-sm no-print" onClick=${()=>A.eSign(orig.key,st.id)}><${Icon} name="approve"/>Sign</button>`:""}`; })}</div>
     <div class="mef-foot">Pakistan Centre for Philanthropy Certified | ISO 9001 | Bureau Veritas | UKAS Management Systems</div>
   </div>`;
 
@@ -8591,7 +8603,7 @@ function EventModal({ekey,tab,setTab,state,user,A,open,onClose,onCreated,openNew
   const curTab=isNew?"form":(tab==="tasks"?"tasks":"form");
   const footer=html`<div class="tk-moves">
     ${!isNew&&canAssign&&html`<button class="btn btn-ghost" onClick=${()=>assign("")}><${Icon} name="user"/>Assign task</button>`}
-    ${!isNew&&html`<button class="btn btn-ghost" onClick=${printForm}><${Icon} name="print"/>Print form</button>`}
+    ${!isNew&&html`<button class="btn btn-ghost" title="One page: the event details, the tasks to be done with who has each one, and the approvals" onClick=${printSheet}><${Icon} name="print"/>Print one page</button><button class="btn btn-ghost" onClick=${printForm}><${Icon} name="print"/>Print full form</button>`}
     ${!isNew&&editable&&orig.status==="approved"&&orig.date<=tToday()&&html`<button class="btn btn-ok" onClick=${()=>A.eStatus(orig.key,"completed")}><${Icon} name="check"/>Mark completed</button>`}
     ${!isNew&&TR.canCancelEvent(orig,user)&&!["cancelled","completed"].includes(orig.status)&&html`<button class="btn btn-ghost" onClick=${()=>{ const why=prompt("Why is this event cancelled? (required)\nIts open tasks will be cancelled too.");
       if(why===null) return; if(why.trim().length<5){ tToast("Please fill the reason for cancelling (at least 5 letters).","bad"); return; } A.eStatus(orig.key,"cancelled",why); }}><${Icon} name="x"/>Cancel event</button>`}
@@ -8759,7 +8771,7 @@ function VendorQuote({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-12-10 store";
+const BUILD="2026-12-16 store";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));
