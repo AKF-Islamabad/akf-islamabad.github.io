@@ -109,11 +109,24 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     ROLES.forEach(([k, t]) => { if (k === "super" && !sessionStorage.getItem(BOSS)) return; const o = document.createElement("option"); o.value = k; o.textContent = t; sel.append(o); });
     strip.style.pointerEvents = "auto"; strip.append(sel);
     const stop = m => { const e = new Error(m); e.say = m; return e; };
+    /* Speed: a role opened earlier in this tab is kept aside ("akf-training-s:<role>") and reused while its pass is still
+       good, so switching back needs no trip to the server; the account service is woken as soon as the list is touched. */
+    const KEEP = r => "akf-training-s:" + r;
+    const cur = () => { try { return (JSON.parse(sessionStorage.getItem("akf-as") || "{}") || {}).role || ""; } catch (_) { return ""; } };
+    const fresh = s => { try { return JSON.parse(s).expires_at * 1000 > Date.now() + 120000; } catch (_) { return false; } };
+    console.assert(fresh(JSON.stringify({ expires_at: Date.now() / 1000 + 600 })) && !fresh(JSON.stringify({ expires_at: Date.now() / 1000 + 60 })) && !fresh(null), "fresh");
+    sel.addEventListener("focus", () => { fetch(cfg.url + "/functions/v1/admin-users", { method: "OPTIONS" }).catch(() => {}); }, { once: true });
     sel.onchange = async () => {
       const role = sel.value; if (!role) return; sel.disabled = true; let made = false;
+      const label = (ROLES.find(x => x[0] === role) || [])[1] || role, opt = sel.options[sel.selectedIndex];
+      opt.textContent = "Opening " + label + "…";
       try {
+        const was = cur(); if (was && sessionStorage.getItem(BOSS) && sessionStorage.getItem(MAIN)) sessionStorage.setItem(KEEP(was), sessionStorage.getItem(MAIN));
         if (role === "super") { sessionStorage.setItem(MAIN, sessionStorage.getItem(BOSS)); sessionStorage.removeItem(BOSS); sessionStorage.removeItem("akf-as"); location.href = HOME_T; return; }
         if (!sessionStorage.getItem(BOSS)) { sessionStorage.setItem(BOSS, sessionStorage.getItem(MAIN)); made = true; }
+        const as = JSON.stringify({ name: label, role });
+        const kept = sessionStorage.getItem(KEEP(role));
+        if (kept && fresh(kept)) { sessionStorage.setItem(MAIN, kept); sessionStorage.setItem("akf-as", as); location.href = HOME_T; return; }
         const bc = window.supabase.createClient(cfg.url, cfg.anonKey, { auth: { storage: sessionStorage, storageKey: BOSS, detectSessionInUrl: false } });
         const { data } = await bc.auth.getSession();
         if (!data || !data.session) throw stop("Your Super Admin sign-in in this tab has ended. Close this tab and enter the Training ERP again.");
@@ -125,11 +138,11 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
         let r = await c.auth.verifyOtp({ token_hash: j.token_hash, type: "magiclink" });
         if (r.error) r = await c.auth.verifyOtp({ token_hash: j.token_hash, type: "email" });
         if (r.error) throw stop("The role could not be opened. Please try again.");
-        sessionStorage.setItem("akf-as", JSON.stringify({ name: (ROLES.find(x => x[0] === role) || [])[1] || role }));
+        sessionStorage.setItem("akf-as", as);
         location.href = HOME_T;
       } catch (e) {
         if (made) sessionStorage.removeItem(BOSS);
-        sel.disabled = false; sel.value = ""; alert(e && e.say ? e.say : "The role could not be opened. Check the internet connection and try again.");
+        opt.textContent = label; sel.disabled = false; sel.value = ""; alert(e && e.say ? e.say : "The role could not be opened. Check the internet connection and try again.");
       }
     };
   } catch (_) { } })();
