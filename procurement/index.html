@@ -7,13 +7,13 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-LBdq2RxSMoBsek8dP3bnBGx5q8zQLGNiBYdEYvJxjlQ='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-RC5Iqy+dK6tVltGZoIdWFXyKzZH9p+EHhOTVYbG/VuY='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <!-- clickjacking guard: GitHub Pages cannot send X-Frame-Options, so the page stays hidden if another site frames it -->
 <style id="no-frame">html{display:none!important}</style>
-<script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
+<script>(function(){var ok=window.self===window.top;if(!ok&&window.parent===window.top&&/[?&]embed=task(&|$)/.test(location.search)){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
 <style>
 :root{
   --brand:#0B2E8A; --brand-2:#0B51A7; --brand-3:#1E6FD9;
@@ -1426,6 +1426,7 @@ button.item:hover{transform:translateX(3px);border-color:var(--brand-300);border
 .fo-page{max-width:900px;margin:0 auto;padding:16px 16px 40px}
 .fo-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}.fo-head b{font-size:var(--jz-fs-section, 18px)}
 .fo-tasks>:not(.overlay){display:none!important}
+html.akf-embed-task,html.akf-embed-task body{background:transparent!important}html.akf-embed-task body::before,html.akf-embed-task body::after{display:none!important}
 html.akf-form-only .jz-shell-rail,html.akf-form-only .jz-topstrip{display:none!important}
 html.akf-form-only body{padding-top:0!important;padding-left:0!important}
 </style>
@@ -3835,6 +3836,10 @@ if(NEW_HASH){ try{ history.replaceState(null,"",location.pathname+location.searc
 const FORM_ONLY=NEW_HASH;   // opened from "+": show only that form, then go back to the main page
 if(FORM_ONLY){ document.documentElement.classList.add("akf-form-only"); document.documentElement.dataset.desk="off"; document.documentElement.dataset.formOwn="1"; }   // no portal menu, frame or sticky note
 const FORM_TITLE={procurement:"Purchase request",store:"Store request",task:"New task",event:"Event request",engagement:"Engagement request"};
+/* "Open" on the main page shows ONE task or event in a panel over that page: this page in a frame (?embed=task), only the task's window, nothing of the portal around it. The main page hides the panel when the window closes (asked 2026-12-16) */
+const EMBED_TASK=window.self!==window.top&&/[?&]embed=task(&|$)/.test(location.search);
+const tellHome=m=>{ try{ window.parent.postMessage({akfTask:m},location.origin); }catch(e){} };
+if(EMBED_TASK){ const H=document.documentElement; H.classList.add("akf-form-only","akf-embed-task"); H.dataset.desk="off"; H.dataset.formOwn="1"; const th=/[?&]theme=(light|dark)(&|$)/.exec(location.search); if(th) H.dataset.theme=th[1]; }
 const goHome=()=>{ location.href=new URL("../home/",location.href).href; };
 const takeNew=kinds=>{ const k=NEW_HASH; if(!k||!kinds.includes(k)) return null; NEW_HASH=null; return k; };
 
@@ -6941,6 +6946,7 @@ function App(){
   /* in-kind donations waiting in Donor Management (Store portal, live only): polled for people who may act in the Store */
   const dqUser=donorGoodsOn()&&authUser&&state?profileFor(state,authUser):null;
   const dqApp=useDonorQueue(!!(dqUser&&dqUser.active&&dqUser.role!=="hod"&&!READ_ONLY_ROLES.includes(dqUser.role)));
+  if(EMBED_TASK&&(boot==="error"||boot==="config")) tellHome("fail");
   const [grid,setGrid]=useState(null);
   useEffect(()=>{ if(!SB_MODE||!authUser){ PORTAL_GRID=null; setGrid(null); return; }
     sb.from("core_modules").select("name").eq("key",PORTAL).maybeSingle().then(({data})=>{ if(data&&data.name){ PORTAL_NAME=data.name; document.title="Alkhidmat Foundation Islamabad · "+data.name; } },()=>{})
@@ -6974,6 +6980,7 @@ function App(){
   const openReq=id=>setModal({kind:"req",id});
   const openDoc=(id,kind)=>{ if(/^AKF-(MR|SR)-/.test(id)) return openReq(id); if(kind==="stock"||/^AKF-ISB-/.test(id)) { setModal({kind:"stock",id}); return; } setModal({kind:"doc",id}); };
 
+  if(!user&&EMBED_TASK) tellHome("fail");
   if(SB_MODE&&!authUser){ setTimeout(()=>location.replace(PORTAL_HOME),0); return html`<${BootScreen} status="loading"/>`; }   /* sign in on the main page */
   if(SB_MODE&&grid===null) return html`<${BootScreen} status="loading"/>`;
   if(SB_MODE&&(!user||!tabs.length)) return html`<${NoPortalAccess} user=${user}/>`;
@@ -7006,6 +7013,9 @@ function App(){
   const tvLabel=tp&&activeTab==="tasks"&&(TASK_VIEWS().find(v=>v[0]===taskView)||[])[1];
   const pageTitle=tvLabel||titles[activeTab][0];
 
+  if(EMBED_TASK){ if(!tabs.some(t=>t.id==="tasks")) tellHome("fail");
+    return html`<div class="fo-tasks"><${Tasks} state=${state} user=${user} A=${A} taskOpen=${taskOpen} setTaskOpen=${setTaskOpen} onView=${()=>{}}/></div>
+      ${signOpen&&html`<${SignatureModal} user=${meRec} A=${A} onClose=${()=>setSignOpen(false)}/>`}<${Toasts} items=${toasts}/>`; }
   if(FORM_ONLY){
     const req=FORM_ONLY==="procurement"||FORM_ONLY==="store", may=req?!readOnly&&tabs.some(t=>t.id==="forms"):tabs.some(t=>t.id==="tasks");
     return html`<div class="fo-page">
@@ -7827,6 +7837,8 @@ function Tasks({state,user,A,taskOpen,setTaskOpen,onView}){
   const openNew=(preset={},returnEvent=null)=>{ if(!TR.canCreate(user)){ tToast("Your role can view tasks but not create them.","bad"); return; } setModal({kind:"new",preset,returnEvent}); };
   const openEvent=(key,tab)=>{ const e=(state.events||[]).find(x=>x.key===key||x.id===key); /* the main page links by event number (EV-12) */ if(!e||!TR.canSeeEvent(e,user,state)){ tToast("You don't have access to this event.","bad"); return; } setModal({kind:"event",key:e.key,tab:tab||"details"}); };
   const newEvent=()=>{ if(!TR.canCreateEvent(user)){ tToast("Your role cannot create events.","bad"); return; } setModal({kind:"event",key:null,tab:"details"}); };
+const emOpen=useRef(false);
+useEffect(()=>{ if(!EMBED_TASK) return; if(taskOpen||modal){ emOpen.current=true; tellHome("open"); } else if(emOpen.current){ emOpen.current=false; tellHome("closed"); } },[taskOpen,modal]);
 const foOpened=useRef(false);
 useEffect(()=>{ if(!FORM_ONLY) return; if(modal||eng){ foOpened.current=true; return; } if(foOpened.current) setTimeout(goHome,900); },[modal,eng]);
 useEffect(()=>{ const k=takeNew(["task","event","engagement"]); if(k==="task") openNew(); else if(k==="event") newEvent(); else if(k==="engagement"){ if(tCanEngage(user)) setEng(true); else tToast("Your role cannot raise engagement requests.","bad"); } },[]);

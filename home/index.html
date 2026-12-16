@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by tools/csp-hash.js (inline scripts by hash). Fonts, the background library and images are all served from this site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-Yem5jcT4U0GAFh1nixctPnpWgsc4saWEqhaeuos9fc4='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-zCcuYlk1XrMic3uWRCmjQs7dB918wUdQ3+6L5KoE9oA='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -1434,6 +1434,12 @@ body.nav-collapsed #sidebar-toggle .i { transform: scaleX(-1); }
 .admin-head h1 { margin: 2px 0 0; font-size: var(--jz-fs-title, 24px); letter-spacing: -0.02em; }
 .admin-head .eyebrow { margin: 0; color: var(--color-text-muted); }
 .admin-ic { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; color: #fff; background: linear-gradient(150deg, var(--b-light), var(--b)); box-shadow: 0 10px 20px -10px rgba(0,60,115,.8); }
+/* a task or event opened from this page: the Tasks portal's own window, in a see-through frame over the page */
+.task-frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 2000; background: transparent; }
+.task-wait { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; background: rgba(8, 20, 48, .38); backdrop-filter: blur(2px); animation: task-wait-in .18s ease both; }
+.task-wait > div { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 14px; background: var(--color-surface); color: var(--fg-primary); box-shadow: 0 20px 50px rgba(0, 0, 0, .28); font-weight: 600; }
+.task-wait i { width: 20px; height: 20px; border-radius: 50%; border: 3px solid color-mix(in srgb, var(--color-brand-primary) 22%, transparent); border-top-color: var(--color-brand-primary); animation: spin .8s linear infinite; }
+@keyframes task-wait-in { from { opacity: 0; } }
 .admin-frame { display: block; width: 100%; height: calc(100vh - 190px); min-height: 520px; border: 1px solid var(--glow-border); border-radius: var(--border-radius-premium); background: var(--color-surface); box-shadow: var(--premium-glow); }
 /* the whole portal card opens the portal (not only the Open button) */
 a.portal-link { color: inherit; text-decoration: none; cursor: pointer; }
@@ -2018,9 +2024,20 @@ const Live = {
     this.sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && this.me) { this.me = null; Role.apply(); Auth.show(); } });
     const { data } = await this.sb.auth.getSession();
     if (!data.session) return Auth.show();
-    try { const r = await this.load(); if (r === true) Auth.hide(false); else if (r === 'code') { Auth.show(); Auth.codeMode(true); } }
-    catch (e) { Auth.show(); Auth.error('Your account could not be loaded. Check the internet connection and try again.'); console.warn('[live]', e && e.message); }
+    this.warm(data.session.user.id);
+    try { const r = await this.load(); if (r === true) Auth.hide(false); else { this.cool(); if (r === 'code') { Auth.show(); Auth.codeMode(true); } } }
+    catch (e) { this.cool(); Auth.show(); Auth.error('Your account could not be loaded. Check the internet connection and try again.'); console.warn('[live]', e && e.message); }
   },
+  // Coming back from a portal: the page is drawn at once from this tab's last copy, then the fresh lists replace it
+  // (it stayed blank until six answers came from the database, 2026-12-16). Same person only; gone at sign-out.
+  warm(id) {
+    try { const c = JSON.parse(sessionStorage.getItem('akf-home') || 'null'); if (!c || c.id !== id || !c.me) return;
+      Object.assign(this, { me: c.me, portals: c.portals || [], inbox: c.inbox || [], newItems: c.newItems || [], today: c.today || null, day: c.day || null, warmed: true });
+      Fab.live(); this.paintUser(); Role.apply(); Notifs.render(); Router.render(false); Auth.hide(false);
+    } catch (e) { this.cool(); }
+  },
+  cool() { try { sessionStorage.removeItem('akf-home'); } catch (e) {} if (this.warmed) { this.warmed = false; this.me = null; this.today = null; this.day = null; Router.render(false); } },
+  keep() { try { sessionStorage.setItem('akf-home', JSON.stringify({ id: this.me.id, me: this.me, portals: this.portals, inbox: this.inbox, newItems: this.newItems, today: this.today, day: this.day })); } catch (e) {} },
   // Loads the signed-in person; false when the main page must take over (new password, Super Admin code, no access).
   async load() {
     const { data: { session } } = await this.sb.auth.getSession();
@@ -2050,7 +2067,8 @@ const Live = {
     Notifs.render();
     Router.render(false);
     this.assistant();
-    this.today = null; this.todayErr = false; this.reqs = null; this.reqsAt = 0; this.day = null; this.loadToday(); this.loadReqs();   // loadReqs: the search bar finds my requests   // a new sign-in never sees the last person's lists
+    if (!this.warmed) { this.today = null; this.day = null; } this.warmed = false;   // drawn from this tab's copy: keep it until the fresh lists arrive
+    this.todayErr = false; this.reqs = null; this.reqsAt = 0; this.loadToday(); this.loadReqs();   // loadReqs: the search bar finds my requests   // a new sign-in never sees the last person's lists
     return true;
   },
   // "My requests" page: every request I raised, any status, all portals (052_my_requests.sql). Loaded when the page is opened.
@@ -2131,6 +2149,7 @@ const Live = {
     if (!i.error && Array.isArray(i.data)) this.inbox = i.data.concat(hi.error || !Array.isArray(hi.data) ? [] : hi.data);
     this.addBell();
     this.day = d.error ? null : d.data;   // my daily update, team updates, today's events (053)
+    if (this.me && !t.error) this.keep();
     // repaint only when something changed and nobody is working in the lists (keeps focus and scroll)
     const busy = document.activeElement?.closest?.('.live-grid');
     if (this.me && Router.parse().id === 'home' && JSON.stringify([this.today, this.todayErr, this.day]) !== before && !busy) Router.render(false);
@@ -3531,6 +3550,45 @@ class AdminView {
   }
 }
 
+/* A task or event opens in a panel over this page: the Tasks portal in a frame showing only that window (?embed=task).
+   This page never closes, so there is nothing to wait for on the way back; the frame is kept, so the next one opens at once (asked 2026-12-16). */
+const TaskPanel = {
+  RE: /^([^?#]*\/)#task=((?!view:)[\w:|.-]+)$/, el: null, ready: false,
+  hit(u) { const m = Live.on && Live.me && this.RE.exec(u || ''), p = m && Live.nav().find(x => x.id === 'tasks'); return m && p && p.href.split('#')[0] === m[1] ? m : null; },
+  open(base, key) {
+    this.wait(true);
+    if (this.el && this.ready) { this.el.contentWindow.location.hash = '#task=' + key; return; }
+    this.drop();
+    const f = this.el = document.createElement('iframe'); f.className = 'task-frame'; f.title = 'Task'; f.hidden = true;
+    f.src = base + '?embed=task&theme=' + (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') + '#task=' + key;
+    document.body.append(f);
+  },
+  drop() { if (this.el) this.el.remove(); this.el = null; this.ready = false; document.documentElement.style.overflow = ''; },
+  wait(on) {
+    let w = $('#task-wait');
+    if (!on) { if (w) w.remove(); return; }
+    if (w) return;
+    w = document.createElement('div'); w.id = 'task-wait'; w.className = 'task-wait'; w.setAttribute('role', 'status');
+    w.innerHTML = '<div><i aria-hidden="true"></i><span>Opening…</span><button type="button" class="btn btn-xs btn-secondary">Cancel</button></div>';
+    w.querySelector('button').onclick = () => { this.drop(); this.wait(false); };
+    document.body.append(w);
+  },
+  on(m) {
+    const f = this.el; if (!f) return;
+    if (m === 'fail') { const u = f.src.replace(/\?embed=task&theme=\w+/, ''); this.drop(); this.wait(false); location.href = u; return; }   // no sign-in or no access there: open the portal itself, as before
+    this.ready = true; this.wait(false);
+    if (m === 'open') { f.hidden = false; f.focus(); document.documentElement.style.overflow = 'hidden'; }
+    else if (m === 'closed') { f.hidden = true; document.documentElement.style.overflow = ''; Live.loadToday(); }   // what was done there leaves the lists at once
+  },
+};
+addEventListener('message', e => { if (e.origin === location.origin && TaskPanel.el && e.source === TaskPanel.el.contentWindow && e.data && typeof e.data.akfTask === 'string') TaskPanel.on(e.data.akfTask); });
+document.addEventListener('click', e => {   // before the page's own click handling: a link to one task or event opens the panel
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const el = e.target.closest && e.target.closest('a[href], [data-action]'), m = el && TaskPanel.hit(el.dataset.href || el.getAttribute('href'));
+  if (!m) return;
+  e.preventDefault(); e.stopPropagation(); TaskPanel.open(m[1], m[2]);
+}, true);
+addEventListener('pageshow', e => { if (e.persisted && Live.me) Live.loadToday(); });   // Back button from a portal: fresh lists
 const Router = {
   page: null, token: 0, first: true,
   parse() {
@@ -3544,7 +3602,7 @@ const Router = {
     const reqR = Live.on && id === 'requests', reqs = reqR && !!Live.me;   // "My requests" is a page of its own inside the main page (the address is kept while signing in)
     if (Live.on && id !== 'home' && !adm && !reqR) {   // live: each portal is its own ERP page
       const p = Live.nav().find(x => x.id === id);
-      if (p && p.href !== '#') { location.assign(p.href); return; }
+      if (p && p.href !== '#') { history.replaceState(null, '', location.pathname + location.search); location.assign(p.href); return; }   // Back returns to this page, not to "#/tasks", which sent the person forward again
       history.replaceState(null, '', location.pathname + location.search);
     }
     const portal = Live.on ? null : PORTALS.find(p => p.id === id);
@@ -4574,7 +4632,7 @@ const Auth = {
     if (Live.on) {
       this.codeMode(false);
       Live.me = null; Live.portals = []; Live.inbox = [];
-      clearTimeout(Live.timer); Live.today = null;
+      clearTimeout(Live.timer); Live.today = null; try { sessionStorage.removeItem('akf-home'); } catch (e) {} TaskPanel.drop();
       $('#sign-btn').hidden = true; $('#training-btn').hidden = true;
       try { await Live.sb?.auth.signOut({ scope: 'global' }); } catch (e) {}   // as before: signs out of every portal
       Notifs.render();
