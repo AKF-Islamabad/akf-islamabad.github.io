@@ -14,18 +14,20 @@
   const SVG = d => { const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none");
     s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
     const p = document.createElementNS(ns, "path"); p.setAttribute("d", d); s.append(p); return s; };
-  const ICON = { home: "M3 11l9-8 9 8M5 10v10h14V10", search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3", spark: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z", dot: "M12 12h.01", bell: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0" };
+  const ICON = { home: "M3 11l9-8 9 8M5 10v10h14V10", search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3", spark: "M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z", dot: "M12 12h.01", bell: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0", out: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" };
   const safeLink = u => { try { const x = new URL(String(u || ""), BASE); return x.origin === location.origin ? x.href : null; } catch (e) { return null; } };
 
   /* the portal's own menu: Procurement/Store/Tasks (aside.side nav.nav) or Donor/Fleet/Assistance (#nav .nav-item) */
   const navItems = () => [...document.querySelectorAll("aside.side nav.nav > button, #sidebar #nav button.nav-item")];
   const accountItems = () => [...document.querySelectorAll("aside.side .side-user button, #sidebar [data-act=logout], #sidebar #out-btn")];
+  // Signature and Sign out sit in the top strip on every portal (the name, and the button beside Search), so the menu does not repeat them (asked 2026-12-17)
+  const IN_STRIP = /signature|sign ?out|log ?out/i, acctBtn = re => accountItems().find(b => re.test(labelOf(b)));
   const labelOf = b => { const l = b.querySelector(".lbl"); const c = (l || b).cloneNode(true); c.querySelectorAll(".count,.nav-ind").forEach(x => x.remove()); return c.textContent.replace(/\s+/g, " ").trim(); };
   const countOf = b => { const c = b.querySelector(".count"); return c ? c.textContent.trim() : ""; };
   // the original is re-rendered often, so find it again by its label at click time
   const proxy = (label, list) => () => { const o = list().find(b => labelOf(b) === label); if (o) o.click(); };
 
-  let rail, mine, acct, strip, stripLinks, meBox, portals = [];
+  let rail, mine, acct, strip, stripLinks, meBox, outBtn, portals = [];
   const sh = () => { if (!strip) return; document.documentElement.style.setProperty("--jz-strip-h", strip.offsetHeight + "px");
     const r = strip.querySelector(".jz-ts-portals"); if (!r) return;
     r.classList.remove("tight"); r.classList.toggle("tight", r.scrollWidth > r.clientWidth + 2);   // row full: smaller names first
@@ -47,7 +49,10 @@
     stripLinks = el("div", "jz-ts-portals");
     const find = el("button", "jz-ts-search"); find.type = "button"; find.title = "Search (Ctrl K)"; find.setAttribute("aria-label", "Search and ask Alkhidmat AI"); find.append(SVG(ICON.search)); find.addEventListener("click", openPalette);
     meBox = el("div", "jz-ts-me"); meBox.setAttribute("aria-label", "Signed in as · click for my signature");
-    meBox.style.cursor = "pointer"; meBox.addEventListener("click", () => { if (window.AKF_SIGN) AKF_SIGN.open(); });   // add or change my signature
+    meBox.style.cursor = "pointer"; meBox.addEventListener("click", () => { const b = acctBtn(/signature/i); if (window.AKF_SIGN) AKF_SIGN.open(); else if (b) b.click(); });   // add or change my signature
+    // Sign out: the portal's own button does it when it has one (its own clean-up runs); otherwise the shared sign-out (akf-desk.js)
+    outBtn = el("button", "jz-ts-search jz-ts-out"); outBtn.type = "button"; outBtn.title = "Sign out"; outBtn.setAttribute("aria-label", "Sign out"); outBtn.hidden = true; outBtn.append(SVG(ICON.out));
+    outBtn.addEventListener("click", () => { const b = acctBtn(/sign ?out|log ?out/i); if (b) b.click(); else if (window.AKF_DESK && AKF_DESK.signOut && confirm("Sign out of the ERP?")) AKF_DESK.signOut(); });
     // the same all-portal bell as the Today page, so it is there in every portal; a click opens that portal and record (akf-desk.js)
     const bell = el("button", "jz-ts-search jz-ts-bell"); bell.type = "button"; bell.title = "All notifications"; bell.setAttribute("aria-label", "All notifications from every portal");
     const badge = el("span", "jz-ts-badge"); badge.hidden = true; bell.append(SVG(ICON.bell), badge);
@@ -55,7 +60,7 @@
     const count = n => { badge.hidden = !n; badge.textContent = n > 99 ? "99+" : String(n); bell.setAttribute("aria-label", n + " waiting for your action, from every portal"); };
     document.addEventListener("akf-inbox", e => count(e.detail.count || 0));
     if (window.AKF_DESK && AKF_DESK.counts) { count(AKF_DESK.counts().count); setTimeout(AKF_DESK.strip); }   // the list may have arrived before this strip
-    strip.append(menu, home, stripLinks, meBox, bell, find);
+    strip.append(menu, home, stripLinks, meBox, bell, find, outBtn);
     document.body.prepend(rail); document.body.prepend(strip);
     // the strip's height (one or two rows of portal names): sticky page headers and the menu sit just below it
     sh(); addEventListener("resize", sh);
@@ -84,7 +89,7 @@
     let who = meOf(); if (who[0]) paintMine.who = who; else if (paintMine.who) who = paintMine.who;
     const sig = navItems().map(b => labelOf(b) + "|" + b.classList.contains("active") + "|" + countOf(b)).concat(accountItems().map(labelOf), who).join("\n");
     if (sig === paintMine.sig) return; paintMine.sig = sig;
-    meBox.replaceChildren(...(who[0] ? [el("b", "", who[0]), el("small", "", who[1])] : [])); meBox.title = who.filter(Boolean).join(" · ");
+    meBox.replaceChildren(...(who[0] ? [el("b", "", who[0]), el("small", "", who[1])] : [])); meBox.title = who.filter(Boolean).concat("click for my signature").join(" · "); outBtn.hidden = !who[0];
     mine.replaceChildren(...navItems().map(b => {
       const label = labelOf(b); if (!label) return null;
       const a = el("button", "jz-rail-link" + (b.classList.contains("active") ? " on" : "")); a.type = "button"; a.title = label;
@@ -93,9 +98,9 @@
       if (b.classList.contains("active")) a.setAttribute("aria-current", "page");
       a.addEventListener("click", proxy(label, navItems)); return a;
     }).filter(Boolean));
-    acct.replaceChildren(...accountItems().map(b => { const label = labelOf(b); if (!label) return null;
+    acct.replaceChildren(...accountItems().filter(b => !IN_STRIP.test(labelOf(b))).map(b => { const label = labelOf(b); if (!label) return null;
       const a = el("button", "jz-rail-link"); a.type = "button"; a.title = label; const ic = b.querySelector("svg"); a.append(ic ? ic.cloneNode(true) : SVG(ICON.dot), el("span", "jz-rail-text", label));
-      a.addEventListener("click", proxy(label, accountItems)); return a; }).filter(Boolean));
+      a.addEventListener("click", proxy(label, accountItems)); return a; }).filter(Boolean)); acct.hidden = !acct.children.length;
   }
   function paintPortals() {
     stripLinks.replaceChildren(); if (!portals.length) return sh();

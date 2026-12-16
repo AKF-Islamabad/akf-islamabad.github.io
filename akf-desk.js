@@ -68,7 +68,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   // the same Jazba frame on every portal (Jazba Portal Standard): top strip + menu + Ctrl+K; the sticky note shows on every page
   if (document.documentElement.dataset.jzPage !== "hub" && !window.JAZBA_SHELL) {
     document.documentElement.dataset.jzShell = "on";
-    const js = document.createElement("script"); js.src = BASE + "jazba-shell.js?v=14"; js.defer = true; document.head.append(js);
+    const js = document.createElement("script"); js.src = BASE + "jazba-shell.js?v=15"; js.defer = true; document.head.append(js);
   }
   const cfg = window.AKF_SUPABASE;
   if (!cfg || !window.supabase || !cfg.url) { window.AKF_NOTIFY = function () {}; return; }
@@ -306,6 +306,8 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   // for the main page's bell button (My desk's note is hidden there)
   window.AKF_DESK = { turnOn: () => turnOn(), isOn: () => "Notification" in window && Notification.permission === "granted",
     portals: () => portalsOnce().then(d => d || []),   // for the Jazba rail on portals
+    /* Sign out from the top strip, for a portal with no sign-out button of its own: this device only, then the main page */
+    signOut: async () => { if (window.AKF_DRAFT) AKF_DRAFT.clear(); await sb.auth.signOut({ scope: "local" }).catch(() => {}); location.href = BASE; },
     /* one signature per person for every portal (027_one_signature.sql): e-mail → picture, read once per page */
     signatures: () => sigP || (sigP = sb.rpc("core_signatures_all").then(r => { const m = {}; (r.data || []).forEach(x => { m[String(x.email).toLowerCase()] = x.image; }); return m; }).catch(() => { sigP = null; return {}; })),
     saveSignature: img => sb.rpc("core_signature_save", { p_image: img || "" }).then(r => { sigP = null; if (r.error) throw r.error; }) };
