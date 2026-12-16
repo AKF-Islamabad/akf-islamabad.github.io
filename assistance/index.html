@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by erp/tools/build-assistance.js (and again by tools/csp-hash.js on deploy) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-OVWv80CpwwpCPsn0Erk/UhHAhysQ4xZS6HFvlWIvVGw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-K5WnjOvbQ//IAAaOeGyKBmwYpqk0uoxveT5zLXUAc1o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -2074,10 +2074,10 @@ function summaryCsv() {
 }
 function viewAudit() {
   if (!can("audit")) return noAccess("The audit trail needs the Audit Trail tick.");
-  const rows = [...A.audit.map(x => ({ ts: x.ts, user: x.user, action: x.action, target: x.target, detail: x.detail })),
+  const ids = new Set(A.apps.map(a => a.id)), rows = [...A.audit.map(x => ({ ts: x.ts, user: x.user, action: x.action, target: x.target, detail: x.detail })),
     ...A.apps.flatMap(a => (a.history || []).map(h => ({ ts: h.at, user: h.n + " (" + h.r + ")", action: h.a, target: a.id, detail: h.m || "" })))].sort((x, y) => String(y.ts).localeCompare(String(x.ts)));
   return head("Audit trail", "Append-only: nobody can change or delete an entry. Each case's steps are signed by the server.")
-    + `<div class="card"><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Detail</th></tr></thead><tbody>${rows.slice(0, 500).map(r => `<tr><td>${esc(fmtTime(r.ts))}</td><td>${esc(r.user)}</td><td><b>${esc(r.action)}</b></td><td class="mono">${esc(r.target)}</td><td style="white-space:normal">${esc(r.detail)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">No entries</td></tr>'}</tbody></table></div>${rows.length > 500 ? '<p class="small muted" style="margin-top:8px">Showing the latest 500.</p>' : ""}</div>`;
+    + `<div class="card"><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>When</th><th>Who</th><th>Action</th><th>Record</th><th>Detail</th></tr></thead><tbody>${rows.slice(0, 500).map(r => `<tr><td>${esc(fmtTime(r.ts))}</td><td>${esc(r.user)}</td><td><b>${esc(r.action)}</b></td><td class="mono">${ids.has(r.target) ? `<button class="btn btn-ghost btn-sm" type="button" title="Open this application" data-act="open" data-id="${esc(r.target)}">${esc(r.target)}</button>` : esc(r.target)}</td><td style="white-space:normal">${esc(r.detail)}</td></tr>`).join("") || '<tr><td colspan="5" class="muted">No entries</td></tr>'}</tbody></table></div>${rows.length > 500 ? '<p class="small muted" style="margin-top:8px">Showing the latest 500.</p>' : ""}</div>`;
 }
 
 /* ---------- documents: private bucket, opened through the API (never a public link) ---------- */
