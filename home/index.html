@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by tools/csp-hash.js (inline scripts by hash). Fonts, the background library and images are all served from this site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-Bjz9kJ7ebQqwXNwhw3L9UayZ0qopG7wQbOZVBtCmmWA='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-1gTSMydRlNUHhCw1sAcNGMvR3ZV1T8jG7LpIzKVqp/s='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -4570,6 +4570,8 @@ const Auth = {
     const { error } = await Live.sb.auth.signInWithPassword({ email: Live.loginEmail(user), password: pw });
     if (error) { done(); return this.error(/rate|too many/i.test(error.message) ? 'Too many attempts. Wait a few minutes and try again.' : 'E-mail or password is incorrect.', '#lg-pass'); }
     $('#lg-pass').value = '';
+    // tell the browser's password manager about the good sign-in, so it offers "Save password?" (this page signs in without leaving, so the browser cannot tell by itself)
+    try { if (window.PasswordCredential && navigator.credentials) navigator.credentials.store(new PasswordCredential({ id: user, password: pw })).catch(() => {}); } catch (e) {}
     try { if ($('#lg-remember').checked) localStorage.setItem('akf-last-user', user); else localStorage.removeItem('akf-last-user'); } catch (e) {}
     let r = false;
     try { r = await Live.load(); } catch (e) { console.warn('[live]', e && e.message); this.error('Signed in, but your account could not be loaded. Check the internet connection and try again.'); }
