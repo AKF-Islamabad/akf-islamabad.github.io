@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-Bx35ee5v8OrYVgjMJeNgDAK+oiND2ETVwLFuCmqRwJA='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-KgvvNkQ3+kGA/BNOXjVAmipfuWgiJqzmUQoPDBk5jS8='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -379,6 +379,7 @@ body{background:radial-gradient(1200px 600px at 100% -10%,color-mix(in srgb,var(
 .vq-ic.ok{background:var(--ok-bg);color:var(--ok)}
 .vq-ic .icon{width:26px;height:26px}
 .vq-tax{justify-self:start}
+.po-ack{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:12px 0;break-inside:avoid}.po-ack-h{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-bottom:4px}
 .vq-f{text-align:center;font-size:var(--jz-fs-help, 12px);color:var(--ink-3);padding:16px}
 
 /* ---------- ERP additions ---------- */
@@ -5631,9 +5632,11 @@ function IssueForm({users,defaultId,items,onCancel,onSave}){
 }
 
 /* ---------- Printable document (GRN / GDN / PO / RFQ / movement) ---------- */
-/* on the PO: the vendor's acceptance, or (for the Admin Officer) the link to send */
+/* the accepted order carries this statement in place of the vendor's signature box (asked 2026-12-17) */
+const PoAccepted=({ack,vendor})=>html`<div class="po-ack"><div class="po-ack-h">Vendor acceptance</div><div><b>${ack.name||vendor}</b> accepted this purchase order on behalf of <b>${vendor}</b> on ${fmtDT(ack.at)}.</div><div class="xs faint">Accepted electronically through the vendor's secure link. This record stands in place of the vendor's signature.</div></div>`;
+/* on the PO, before it is accepted: the link for the Admin Officer to send */
 function PoAccept({po,vendor,user,A}){
-  if(po.ack) return html`<div class="notice notice-ok"><${Icon} name="check"/><span>Accepted online by <b>${po.ack.name||vendor.name}</b> on ${fmtDT(po.ack.at)}. No signature on paper is needed.</span></div>`;
+  if(po.ack) return null;   // accepted: the statement stands on the order itself (PoAccepted)
   if(!A||!["admin_officer","super"].includes(user.role)) return html`<div class="notice notice-info no-print"><${Icon} name="clock"/><span>Waiting for the vendor to accept this order online.</span></div>`;
   const link=poLinkOf(po);
   if(!link) return html`<div class="row no-print"><button class="btn btn-soft btn-sm" onClick=${()=>A.poLink(po.id)}><${Icon} name="link"/>Create the vendor's acceptance link</button></div>`;
@@ -5692,11 +5695,12 @@ function DocModal({id,state,user,A,onClose,openReq}){
       </div><${QR} text=${trackUrl(id)} caption=${"Verify · "+id}/></div></div>`; }
   else if(po){ const req=reqOf(po.requestId); const r=state.rfqs.find(x=>x.id===po.rfqId);
     body=html`<div class="doc">${header("Purchase order",`Issued ${fmtDT(po.at)} · delivery by ${fmtD(po.deliveryBy)}`)}
-      <div class="kv"><dt>Vendor</dt><dd>${vendor.name} · NTN ${vendor.ntn} · ${vendor.filer?"Filer":"Non-filer"}${vendor.gstRegistered===false?" · not GST-registered":""}</dd><dt>Bank</dt><dd>${vendor.bank}</dd><dt>Request</dt><dd><button class="btn btn-soft btn-sm id" onClick=${()=>openReq(po.requestId)}>${po.requestId}</button> · ${po.rfqId}${r&&r.csId?" · "+r.csId:""}</dd><dt>Status</dt><dd>${po.status}${po.ack?" · accepted by the vendor "+fmtDT(po.ack.at):""}</dd></div>
+      <div class="kv"><dt>Vendor</dt><dd>${vendor.name} · NTN ${vendor.ntn} · ${vendor.filer?"Filer":"Non-filer"}${vendor.gstRegistered===false?" · not GST-registered":""}</dd><dt>Bank</dt><dd>${vendor.bank}</dd><dt>Request</dt><dd><button class="btn btn-soft btn-sm id" onClick=${()=>openReq(po.requestId)}>${po.requestId}</button> · ${po.rfqId}${r&&r.csId?" · "+r.csId:""}</dd><dt>Status</dt><dd>${po.status}${po.ack?" · accepted by the vendor":""}</dd></div>
       <${PoAccept} po=${po} vendor=${vendor} user=${user} A=${A}/>
       ${req&&html`<div class="tbl-wrap"><table class="tbl" style="min-width:420px"><thead><tr><th>Item</th><th class="r">Qty</th></tr></thead><tbody>${req.items.map(i=>html`<tr><td>${i.name}</td><td class="r num">${i.qty} ${i.uom}</td></tr>`)}</tbody></table></div>`}
       <div class="kv num" style="max-width:380px;margin-left:auto"><dt>Subtotal</dt><dd class="right">${fmt(po.sub)}</dd><dt>Sales tax${po.gst?` (${pctShown(po,"gst")}%)`:""}</dt><dd class="right">${fmt(po.gst)}</dd><dt><b>Total</b></dt><dd class="right"><b>${fmt(po.gross||po.sub+po.gst)}</b></dd><dt>Tax deducted at payment${po.wht?` (${pctShown(po,"wht")}%)`:""}</dt><dd class="right">−${fmt(po.wht)}</dd><dt><b>Net payable</b></dt><dd class="right"><b>${pkr(po.net)}</b></dd></div>
-      <div class="split" style="align-items:center"><div class="signs">${sign(stageEv(req,"po"),"Prepared by","admin_officer")}${sign(stageEv(req,"approved"),"Approved by","president")}<${SignBox} state=${state} name=${vendor.name} designation="Vendor" label=${po.ack?"Accepted online":"acknowledged"} at=${po.ack&&po.ack.at}/></div><${QR} text=${trackUrl(id)} caption=${"Verify · "+id}/></div></div>`; }
+      ${po.ack&&html`<${PoAccepted} ack=${po.ack} vendor=${vendor.name}/>`}
+      <div class="split" style="align-items:center"><div class="signs">${sign(stageEv(req,"po"),"Prepared by","admin_officer")}${sign(stageEv(req,"approved"),"Approved by","president")}${!po.ack&&html`<${SignBox} state=${state} name=${vendor.name} designation="Vendor" label="acknowledged"/>`}</div><${QR} text=${trackUrl(id)} caption=${"Verify · "+id}/></div></div>`; }
   else if(rfq){ body=html`<div class="doc">${header(rfq.direct?"Direct purchase quotation":"Request for quotation",`Sent ${fmtDT(rfq.at)}${rfq.direct?"":" · deadline "+fmtDT(rfq.deadline)}`)}<${ComparativeTable} rfq=${rfq} state=${state}/><div><button class="btn btn-soft btn-sm id" onClick=${()=>openReq(rfq.requestId)}>${rfq.requestId}</button></div></div>`; }
   else body=html`<${Empty} title="Document not found">No record matches ${id}.<//>`;
   return html`<${Modal} title="Document" sub=${id} onClose=${onClose} footer=${html`<button class="btn btn-ghost btn-sm" onClick=${printOpenArea}><${Icon} name="print"/>Print / save PDF</button>`}>${body}<//>`;
@@ -8914,8 +8918,8 @@ function VendorPO({token}){
         <div class="xs faint">Your tick takes the place of a signature on the paper order. It is recorded once, with the date and time.</div>
       </div></div>`}
       ${data&&html`<div id="vpo-doc" class="print-only"><div class="doc"><${DocHeader} title="Purchase order" sub=${`Issued ${fmtDT(po.at)} · delivery by ${fmtD(po.deliveryBy)}`} id=${po.id}/>
-        <div class="kv"><dt>Vendor</dt><dd>${v.name}</dd><dt>Status</dt><dd>${po.ack?`Accepted online by ${po.ack.name||v.name} on ${fmtDT(po.ack.at)}`:"Issued · not yet accepted by the vendor"}</dd></div>
-        ${items()}</div></div>`}
+        <div class="kv"><dt>Vendor</dt><dd>${v.name}</dd><dt>Status</dt><dd>${po.ack?"Accepted by the vendor":"Issued · not yet accepted by the vendor"}</dd></div>
+        ${items()}${po.ack&&html`<${PoAccepted} ack=${po.ack} vendor=${v.name}/>`}</div></div>`}
     </main><footer class="vq-f">${(data&&data.org)||"Alkhidmat Foundation"} · Procurement</footer></div>`;
 }
 
