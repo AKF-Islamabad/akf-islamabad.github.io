@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-JOEnxXWGCh6YTdG5vwTWkZscGNwqUia/V5wukWo0jto='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-bkM/AHMhWDHC+AOsSU3Mr4AGlWtlT0OGqOkc8XvWVhQ='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4323,6 +4323,8 @@ const DB = {
   async session(){ const { data } = await sb.auth.getSession(); return data.session?data.session.user:null; },
   /* vendor magic link (no login): security-definer functions expose only that one RFQ — see supabase-update.sql */
   async vendorRfq(token){ const { data, error } = await sb.rpc("rfq_for_vendor",{ p_token:token }); if(error) throw error; return data; },
+  async vendorPo(token){ const { data, error } = await sb.rpc("po_for_vendor",{ p_token:token }); if(error) throw error; return data; },
+  async vendorPoAccept(token,name){ const { data, error } = await sb.rpc("po_vendor_accept",{ p_token:token, p_name:name }); if(error) throw error; return data; },
   async vendorSubmit(token,quote){ const { data, error } = await sb.rpc("rfq_submit_quote",{ p_token:token, p_quote:quote }); if(error) throw error; return data; },
   async signOut(){ await sb.auth.signOut(); },
   async changePassword(next){ const { error } = await sb.auth.updateUser({ password:next }); if(error) throw error; },
@@ -4514,6 +4516,10 @@ function secureToken(){ const a=new Uint8Array(18); (window.crypto||window.msCry
 function portalBase(){ try{ if(/^https?:/.test(location.protocol)) return location.origin+location.pathname; }catch(e){} return ""; }
 const vendorLink=tk=>(portalBase()||"index.html")+"#rfq="+tk;
 const linkOf=q=>q.token?vendorLink(q.token):"";
+/* Purchase order: the vendor accepts it online instead of signing the paper (asked 2026-12-17). The Admin Officer sends …#po=TOKEN;
+   the vendor ticks "I accept" there, with no login; the database records it once (075_po_vendor_accept.sql). */
+const poLinkOf=p=>p&&p.token?(portalBase()||"index.html")+"#po="+p.token:"";
+function poMessage(po,v,link){ const org=SETTINGS.orgName||"Alkhidmat Foundation"; return `Assalam o Alaikum ${v.name},\n\n${org} has issued purchase order ${po.id} to you, delivery by ${fmtD(po.deliveryBy)}.\n\nPlease open this secure link, check the order and tick to accept it:\n${link}\n\nAdmin Officer, ${org}`; }
 function waNumber(c){ let d=String(c||"").replace(/\D/g,""); if(d.startsWith("00")) d=d.slice(2); if(d.startsWith("0")) d="92"+d.slice(1); return d; }
 function rfqMessage(rfq,req,v,link){ return `Assalam o Alaikum ${v.name},\n\n${SETTINGS.orgName||"Alkhidmat Foundation"} invites your quotation for ${rfq.id}${req?` (${req.purpose})`:""}.\n\nPlease open this secure link, review the items and submit your price before ${fmtDT(rfq.deadline)}:\n${link}\n\nState whether your price includes taxes. The link works once and expires at the deadline.\n\nAdmin Officer, ${SETTINGS.orgName||"Alkhidmat Foundation"}`; }
 /* Vendor-submitted quotes store only the amount: it is taken as it is, with no tax, until the Admin Officer sets the tax on it */
@@ -4888,11 +4894,13 @@ function makeActions(commit, user, toast){
       qid="Q"+uid(); rfq.quotes.push({id:qid,vendorId,status:"Opened",addedBy:user.name,addedAt:nowISO()}); log(d,rfq.id,`Vendor added to ${rfq.id}: ${v.name}`,`by ${user.name} — quotation to be recorded`); }); return qid; },
     makeLink(rfqId,qId){ commit(d=>{ const q=d.rfqs.find(r=>r.id===rfqId).quotes.find(x=>x.id===qId); q.token=secureToken(); q.link=vendorLink(q.token); }); },
     logSend(rfqId,qId,via){ commit(d=>{ const rfq=d.rfqs.find(r=>r.id===rfqId); const q=rfq&&rfq.quotes.find(x=>x.id===qId); if(!q) return; q.sentVia=via; q.sentAt=nowISO(); const v=d.vendors.find(x=>x.id===q.vendorId)||{}; log(d,rfq.id,`Quotation link ${via==="copied"?"copied":"sent by "+via} · ${v.name}`,""); }); },
+    poLink(poId){ commit(d=>{ const p=d.pos.find(x=>x.id===poId); if(p&&!p.token&&!p.ack) p.token=secureToken(); }); },   // a PO issued before the link existed
+    poSent(poId,via){ commit(d=>{ const p=d.pos.find(x=>x.id===poId); if(!p) return; p.sentVia=via; p.sentAt=nowISO(); const v=d.vendors.find(x=>x.id===p.vendorId)||{}; log(d,poId,`Acceptance link ${via==="copied"?"copied":"sent by "+via} · ${v.name||"vendor"}`,""); }); },
     expireLink(rfqId,qId){ commit(d=>{ const q=d.rfqs.find(r=>r.id===rfqId).quotes.find(q=>q.id===qId); q.status="Expired"; }); },
     /* PO goes only to the vendor the committee selected; every other quoting vendor gets a regret letter. */
     issuePO(rfqId,qId,deliveryBy){
       let id, regrets=0; commit(d=>{ const rfq=d.rfqs.find(r=>r.id===rfqId); qId=(rfq.committee&&rfq.committee.quoteId)||qId; const q=rfq.quotes.find(q=>q.id===qId); const v=d.vendors.find(v=>v.id===q.vendorId); const r=d.requests.find(r=>r.id===rfq.requestId);
-        id=nextNumber(d,`PO-${YEAR}-`); d.pos.unshift({id,rfqId,requestId:r.id,vendorId:v.id,at:nowISO(),sub:q.sub,gst:q.gst,gross:grossOf(q),wht:q.wht,net:q.net,gstPct:pctShown(q,"gst"),whtPct:pctShown(q,"wht"),inclusive:!!q.inclusive,status:"Issued",deliveryBy,byId:user.id});
+        id=nextNumber(d,`PO-${YEAR}-`); d.pos.unshift({id,rfqId,requestId:r.id,vendorId:v.id,at:nowISO(),sub:q.sub,gst:q.gst,gross:grossOf(q),wht:q.wht,net:q.net,gstPct:pctShown(q,"gst"),whtPct:pctShown(q,"wht"),inclusive:!!q.inclusive,status:"Issued",deliveryBy,byId:user.id,token:secureToken()});
         rfq.status="Closed"; rfq.poId=id; r.links.po=id;
         rfq.quotes.forEach(x=>{ const xv=d.vendors.find(v=>v.id===x.vendorId); const won=x.id===qId;
           d.smsLog.unshift({at:nowISO(),to:xv.contact,vendor:xv.name,kind:won?"Success":"Regret",text:won?`Congratulations. ${xv.name} selected for ${id} (${pkr(q.net)}). Alkhidmat Foundation Islamabad.`:`Thank you for quoting on ${rfq.id}. Another vendor was selected this time. Alkhidmat Foundation Islamabad.`});
@@ -5623,6 +5631,19 @@ function IssueForm({users,defaultId,items,onCancel,onSave}){
 }
 
 /* ---------- Printable document (GRN / GDN / PO / RFQ / movement) ---------- */
+/* on the PO: the vendor's acceptance, or (for the Admin Officer) the link to send */
+function PoAccept({po,vendor,user,A}){
+  if(po.ack) return html`<div class="notice notice-ok"><${Icon} name="check"/><span>Accepted online by <b>${po.ack.name||vendor.name}</b> on ${fmtDT(po.ack.at)}. No signature on paper is needed.</span></div>`;
+  if(!A||!["admin_officer","super"].includes(user.role)) return html`<div class="notice notice-info no-print"><${Icon} name="clock"/><span>Waiting for the vendor to accept this order online.</span></div>`;
+  const link=poLinkOf(po);
+  if(!link) return html`<div class="row no-print"><button class="btn btn-soft btn-sm" onClick=${()=>A.poLink(po.id)}><${Icon} name="link"/>Create the vendor's acceptance link</button></div>`;
+  const text=poMessage(po,vendor,link);
+  const copy=()=>{ (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>window.__toast("Link copied. Paste it to the vendor.","ok"),()=>prompt("Copy this link:",link)); A.poSent(po.id,"copied"); };
+  return html`<div class="notice notice-info no-print" style="align-items:center"><${Icon} name="link"/><span class="grow">Send this order to <b>${vendor.name}</b>. The vendor opens the link and ticks to accept, in place of a signature.${po.sentVia?html` <span class="xs faint nowrap">sent · ${po.sentVia}</span>`:""}</span>
+    <button class="btn btn-soft btn-sm" onClick=${copy}><${Icon} name="copy"/>Copy link</button>
+    <a class="btn btn-soft btn-sm" target="_blank" rel="noopener" href=${`https://wa.me/${waNumber(vendor.contact)}?text=${encodeURIComponent(text)}`} onClick=${()=>A.poSent(po.id,"WhatsApp")}>WhatsApp</a>
+    <a class="btn btn-soft btn-sm" href=${`mailto:${vendor.email||""}?subject=${encodeURIComponent(`Purchase order ${po.id}`)}&body=${encodeURIComponent(text)}`} onClick=${()=>A.poSent(po.id,"e-mail")}>E-mail</a></div>`;
+}
 function DocModal({id,state,user,A,onClose,openReq}){
   const doc=state.docs.find(d=>d.id===id); const po=state.pos.find(p=>p.id===id); const rfq=state.rfqs.find(r=>r.id===id);
   const vendor=po?state.vendors.find(v=>v.id===po.vendorId):null;
@@ -5671,10 +5692,11 @@ function DocModal({id,state,user,A,onClose,openReq}){
       </div><${QR} text=${trackUrl(id)} caption=${"Verify · "+id}/></div></div>`; }
   else if(po){ const req=reqOf(po.requestId); const r=state.rfqs.find(x=>x.id===po.rfqId);
     body=html`<div class="doc">${header("Purchase order",`Issued ${fmtDT(po.at)} · delivery by ${fmtD(po.deliveryBy)}`)}
-      <div class="kv"><dt>Vendor</dt><dd>${vendor.name} · NTN ${vendor.ntn} · ${vendor.filer?"Filer":"Non-filer"}${vendor.gstRegistered===false?" · not GST-registered":""}</dd><dt>Bank</dt><dd>${vendor.bank}</dd><dt>Request</dt><dd><button class="btn btn-soft btn-sm id" onClick=${()=>openReq(po.requestId)}>${po.requestId}</button> · ${po.rfqId}${r&&r.csId?" · "+r.csId:""}</dd><dt>Status</dt><dd>${po.status}</dd></div>
+      <div class="kv"><dt>Vendor</dt><dd>${vendor.name} · NTN ${vendor.ntn} · ${vendor.filer?"Filer":"Non-filer"}${vendor.gstRegistered===false?" · not GST-registered":""}</dd><dt>Bank</dt><dd>${vendor.bank}</dd><dt>Request</dt><dd><button class="btn btn-soft btn-sm id" onClick=${()=>openReq(po.requestId)}>${po.requestId}</button> · ${po.rfqId}${r&&r.csId?" · "+r.csId:""}</dd><dt>Status</dt><dd>${po.status}${po.ack?" · accepted by the vendor "+fmtDT(po.ack.at):""}</dd></div>
+      <${PoAccept} po=${po} vendor=${vendor} user=${user} A=${A}/>
       ${req&&html`<div class="tbl-wrap"><table class="tbl" style="min-width:420px"><thead><tr><th>Item</th><th class="r">Qty</th></tr></thead><tbody>${req.items.map(i=>html`<tr><td>${i.name}</td><td class="r num">${i.qty} ${i.uom}</td></tr>`)}</tbody></table></div>`}
       <div class="kv num" style="max-width:380px;margin-left:auto"><dt>Subtotal</dt><dd class="right">${fmt(po.sub)}</dd><dt>Sales tax${po.gst?` (${pctShown(po,"gst")}%)`:""}</dt><dd class="right">${fmt(po.gst)}</dd><dt><b>Total</b></dt><dd class="right"><b>${fmt(po.gross||po.sub+po.gst)}</b></dd><dt>Tax deducted at payment${po.wht?` (${pctShown(po,"wht")}%)`:""}</dt><dd class="right">−${fmt(po.wht)}</dd><dt><b>Net payable</b></dt><dd class="right"><b>${pkr(po.net)}</b></dd></div>
-      <div class="split" style="align-items:center"><div class="signs">${sign(stageEv(req,"po"),"Prepared by","admin_officer")}${sign(stageEv(req,"approved"),"Approved by","president")}<${SignBox} state=${state} name=${vendor.name} designation="Vendor" label="acknowledged"/></div><${QR} text=${trackUrl(id)} caption=${"Verify · "+id}/></div></div>`; }
+      <div class="split" style="align-items:center"><div class="signs">${sign(stageEv(req,"po"),"Prepared by","admin_officer")}${sign(stageEv(req,"approved"),"Approved by","president")}<${SignBox} state=${state} name=${vendor.name} designation="Vendor" label=${po.ack?"Accepted online":"acknowledged"} at=${po.ack&&po.ack.at}/></div><${QR} text=${trackUrl(id)} caption=${"Verify · "+id}/></div></div>`; }
   else if(rfq){ body=html`<div class="doc">${header(rfq.direct?"Direct purchase quotation":"Request for quotation",`Sent ${fmtDT(rfq.at)}${rfq.direct?"":" · deadline "+fmtDT(rfq.deadline)}`)}<${ComparativeTable} rfq=${rfq} state=${state}/><div><button class="btn btn-soft btn-sm id" onClick=${()=>openReq(rfq.requestId)}>${rfq.requestId}</button></div></div>`; }
   else body=html`<${Empty} title="Document not found">No record matches ${id}.<//>`;
   return html`<${Modal} title="Document" sub=${id} onClose=${onClose} footer=${html`<button class="btn btn-ghost btn-sm" onClick=${printOpenArea}><${Icon} name="print"/>Print / save PDF</button>`}>${body}<//>`;
@@ -8860,6 +8882,37 @@ function VendorQuote({token}){
     </main><footer class="vq-f">${(data&&data.org)||"Alkhidmat Foundation"} · Procurement</footer></div>`;
 }
 
+/* ---------- Vendor's purchase order page (opened from the link, no login): tick to accept ---------- */
+function localVendorPo(token){ const s=loadState(); const p=(s.pos||[]).find(x=>x.token&&x.token===token); if(!p) return null; const req=s.requests.find(x=>x.id===p.requestId)||{}; const v=s.vendors.find(x=>x.id===p.vendorId)||{};
+  return {po:{id:p.id,at:p.at,deliveryBy:p.deliveryBy,status:p.status,sub:p.sub,gst:p.gst,gross:p.gross||p.sub+p.gst,wht:p.wht,net:p.net,ack:p.ack||null},items:(req.items||[]).map(i=>({name:i.name,qty:i.qty,uom:i.uom})),vendor:{name:v.name},org:(s.settings||{}).orgName}; }
+function localVendorPoAccept(token,name){ const s=loadState(); const p=(s.pos||[]).find(x=>x.token&&x.token===token); if(!p) return "invalid"; if(p.ack) return "used"; const v=s.vendors.find(x=>x.id===p.vendorId)||{};
+  p.ack={at:nowISO(),name:String(name||"").slice(0,80)}; s.audit.unshift({id:uid(),at:nowISO(),doc:p.id,by:v.name||"Vendor",role:"vendor",action:"Purchase order accepted online by the vendor",comment:p.ack.name,dept:"Admin"}); saveState(s); return "ok"; }
+function VendorPO({token}){
+  const [data,setData]=useState(null); const [err,setErr]=useState(""); const [busy,setBusy]=useState(false); const [done,setDone]=useState(false); const [ok,setOk]=useState(false); const [name,setName]=useState(""); useLoader(busy,"Recording your acceptance…");
+  useEffect(()=>{ (async()=>{ try{ const d=SB_READY?await DB.vendorPo(token):localVendorPo(token); if(!d){ setErr("invalid"); return; } setData(d); if(d.org) SETTINGS={...SETTINGS,orgName:d.org}; }catch(e){ setErr(errRef(e,"This link could not be opened")); } })(); },[]);
+  const accept=async()=>{ setBusy(true); try{ const r=SB_READY?await DB.vendorPoAccept(token,name.trim()):localVendorPoAccept(token,name.trim()); if(r==="ok") setDone(true); else setErr(r); }catch(e){ setErr(errRef(e,"Your acceptance could not be recorded")); } setBusy(false); };
+  const msg={invalid:["Link not valid","This purchase order link is not recognised. Please use the exact link you received."],used:["Already accepted","This purchase order has already been accepted. Thank you."]};
+  const po=(data&&data.po)||{}, v=(data&&data.vendor)||{};
+  const state=err?(msg[err]?err:"error"):!data?"loading":done?"done":po.ack?"used":"form";
+  return html`<div class="vq"><header class="vq-h"><img src=${LOGO} alt=""/><div><b>${(data&&data.org)||"Alkhidmat Foundation Islamabad Region"}</b><span>Purchase order · secure link</span></div></header>
+    <main class="vq-main">
+      ${state==="loading"&&html`<div class="card vq-card"><div class="card-b">Loading your purchase order…</div></div>`}
+      ${state==="error"&&html`<div class="card vq-card"><div class="card-b"><div class="notice notice-bad"><${Icon} name="alert"/><span>Could not open this link: ${err}</span></div></div></div>`}
+      ${msg[state]&&html`<div class="card vq-card vq-center"><span class="vq-ic ${state==="used"?"ok":""}"><${Icon} name=${state==="used"?"check":"clock"}/></span><h2>${msg[state][0]}</h2><p class="muted">${msg[state][1]}</p></div>`}
+      ${state==="done"&&html`<div class="card vq-card vq-center"><span class="vq-ic ok"><${Icon} name="check"/></span><h2>Purchase order accepted</h2><p class="muted">Thank you, ${v.name}. Your acceptance of <b>${po.id}</b> has been recorded. Please deliver by ${fmtD(po.deliveryBy)}.</p></div>`}
+      ${state==="form"&&html`<div class="card vq-card"><div class="card-b stack">
+        <div class="row between wrap"><div><div class="xs faint">Purchase order</div><h2 style="margin:2px 0 0">${po.id}</h2></div><${Tag} tone="warn"><${Icon} name="clock" cls="icon" style="width:12px"/>Deliver by ${fmtD(po.deliveryBy)}</${Tag}></div>
+        <div class="kv"><dt>Vendor</dt><dd>${v.name}</dd><dt>Issued</dt><dd>${fmtDT(po.at)}</dd></div>
+        <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th><th class="r">Qty</th></tr></thead><tbody>${(data.items||[]).map(i=>html`<tr><td><b>${i.name}</b></td><td class="r num nowrap">${i.qty} ${i.uom}</td></tr>`)}</tbody></table></div>
+        <div class="kv num" style="max-width:380px;margin-left:auto"><dt>Subtotal</dt><dd class="right">${fmt(po.sub)}</dd><dt>Sales tax</dt><dd class="right">${fmt(po.gst)}</dd><dt><b>Total</b></dt><dd class="right"><b>${fmt(po.gross)}</b></dd><dt>Tax deducted at payment</dt><dd class="right">−${fmt(po.wht)}</dd><dt><b>Net payable</b></dt><dd class="right"><b>${pkr(po.net)}</b></dd></div>
+        <${Field} label="Your name (the person accepting for the vendor)"><input class="input" maxlength="80" value=${name} onInput=${e=>setName(e.target.value)} placeholder="Full name"/><//>
+        <label class="row" style="gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" checked=${ok} onChange=${e=>setOk(e.target.checked)} style="width:20px;height:20px;margin-top:2px;flex:none"/><span>I accept this purchase order on behalf of <b>${v.name}</b> and will deliver the items as written above.</span></label>
+        <div class="row"><span class="grow"/><button class="btn btn-primary" disabled=${busy||!ok||name.trim().length<2} onClick=${accept}><${Icon} name="check"/>${busy?"Saving…":"Accept purchase order"}</button></div>
+        <div class="xs faint">Your tick takes the place of a signature on the paper order. It is recorded once, with the date and time.</div>
+      </div></div>`}
+    </main><footer class="vq-f">${(data&&data.org)||"Alkhidmat Foundation"} · Procurement</footer></div>`;
+}
+
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
 const BUILD="2026-12-17 tasks";
 (()=>{ let last=0;
@@ -8875,7 +8928,8 @@ const BUILD="2026-12-17 tasks";
   const show=(m,where,k)=>{ if(harmless(m)){ try{ console.warn("[not shown]",m); }catch(x){} return; } const msg=errRef(m,"Unexpected error"); if(Date.now()-last<1500) return; last=Date.now(); if(window.__toast) window.__toast(msg+" (build "+BUILD+(at(where)||k)+")","bad"); };   /* no raw error text on screen: details stay in the console under the reference */
   window.addEventListener("error",e=>show(e.message||e.error,(e.filename||"")+":"+(e.lineno||0),kind("E-",e.error))); window.addEventListener("unhandledrejection",e=>show((e.reason&&e.reason.message)||e.reason,e.reason&&e.reason.stack,kind("R-",e.reason))); })();
 const vendorToken=(/#rfq=([0-9a-f]{16,})/i.exec(location.hash||"")||[])[1];
-render(vendorToken?html`<${VendorQuote} token=${vendorToken}/>`:html`<${App}/>`, document.getElementById("app"));
+const poToken=(/#po=([0-9a-f]{16,})/i.exec(location.hash||"")||[])[1];
+render(vendorToken?html`<${VendorQuote} token=${vendorToken}/>`:poToken?html`<${VendorPO} token=${poToken}/>`:html`<${App}/>`, document.getElementById("app"));
 
 </script>
 </body>
