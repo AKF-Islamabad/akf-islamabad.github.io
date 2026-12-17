@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by tools/csp-hash.js (inline scripts by hash). Fonts, the background library and images are all served from this site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-zCcuYlk1XrMic3uWRCmjQs7dB918wUdQ3+6L5KoE9oA='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-Bjz9kJ7ebQqwXNwhw3L9UayZ0qopG7wQbOZVBtCmmWA='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -2150,6 +2150,7 @@ const Live = {
     this.addBell();
     this.day = d.error ? null : d.data;   // my daily update, team updates, today's events (053)
     if (this.me && !t.error) this.keep();
+    if (!t.error) window.requestIdleCallback ? requestIdleCallback(() => TaskPanel.warm(), { timeout: 4000 }) : setTimeout(() => TaskPanel.warm(), 1500);   // when the page is idle
     // repaint only when something changed and nobody is working in the lists (keeps focus and scroll)
     const busy = document.activeElement?.closest?.('.live-grid');
     if (this.me && Router.parse().id === 'home' && JSON.stringify([this.today, this.todayErr, this.day]) !== before && !busy) Router.render(false);
@@ -3550,39 +3551,47 @@ class AdminView {
   }
 }
 
-/* A task or event opens in a panel over this page: the Tasks portal in a frame showing only that window (?embed=task).
-   This page never closes, so there is nothing to wait for on the way back; the frame is kept, so the next one opens at once (asked 2026-12-16). */
+/* A task, an event or a Procurement / Store request opens in a panel over this page: its portal in a frame showing only that
+   window (?embed=task). This page never closes, so there is nothing to wait for on the way back; each frame is kept, so the next
+   one opens at once (asked 2026-12-16), and the portal of the newest waiting item is made ready ahead (asked 2026-12-17). */
 const TaskPanel = {
-  RE: /^([^?#]*\/)#task=((?!view:)[\w:|.-]+)$/, el: null, ready: false,
-  hit(u) { const m = Live.on && Live.me && this.RE.exec(u || ''), p = m && Live.nav().find(x => x.id === 'tasks'); return m && p && p.href.split('#')[0] === m[1] ? m : null; },
-  open(base, key) {
-    this.wait(true);
-    if (this.el && this.ready) { this.el.contentWindow.location.hash = '#task=' + key; return; }
-    this.drop();
-    const f = this.el = document.createElement('iframe'); f.className = 'task-frame'; f.title = 'Task'; f.hidden = true;
-    f.src = base + '?embed=task&theme=' + (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') + '#task=' + key;
-    document.body.append(f);
+  RE: /^([^?#]*\/)#((?:task=(?!view:)|track=)[\w:|.-]+)$/, frames: {}, cur: '',
+  hit(u) { const m = Live.on && Live.me && this.RE.exec(u || ''); return m && Live.nav().some(x => ['tasks', 'procurement', 'store'].includes(x.id) && x.href.split('#')[0] === m[1]) ? m : null; },
+  frame(base, hash) {
+    const el = document.createElement('iframe'); el.className = 'task-frame'; el.title = 'Details'; el.hidden = true;
+    el.src = base + '?embed=task&theme=' + (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') + (hash ? '#' + hash : '');
+    document.body.append(el); return this.frames[base] = { el, base, ready: false, want: '', last: hash };
   },
-  drop() { if (this.el) this.el.remove(); this.el = null; this.ready = false; document.documentElement.style.overflow = ''; },
+  warm() { if (Object.keys(this.frames).length || navigator.connection?.saveData) return;   // one portal only, and not on a data-saving phone
+    const m = ((Live.today && Live.today.actions) || []).map(x => this.hit(Live.link(x))).find(Boolean); if (m) this.frame(m[1], ''); },
+  open(base, hash) {
+    const f = this.frames[base]; this.cur = base; this.wait(true);
+    if (!f) return void this.frame(base, hash);
+    f.last = hash; if (f.ready) f.el.contentWindow.location.hash = '#' + hash; else f.want = hash;   // still starting: it gets the link when it says "ready"
+  },
+  drop(base) { for (const k of base ? [base] : Object.keys(this.frames)) { if (this.frames[k]) this.frames[k].el.remove(); delete this.frames[k]; } document.documentElement.style.overflow = ''; },
   wait(on) {
     let w = $('#task-wait');
     if (!on) { if (w) w.remove(); return; }
     if (w) return;
     w = document.createElement('div'); w.id = 'task-wait'; w.className = 'task-wait'; w.setAttribute('role', 'status');
     w.innerHTML = '<div><i aria-hidden="true"></i><span>Opening…</span><button type="button" class="btn btn-xs btn-secondary">Cancel</button></div>';
-    w.querySelector('button').onclick = () => { this.drop(); this.wait(false); };
+    w.querySelector('button').onclick = () => { this.drop(this.cur); this.wait(false); };
     document.body.append(w);
   },
-  on(m) {
-    const f = this.el; if (!f) return;
-    if (m === 'fail') { const u = f.src.replace(/\?embed=task&theme=\w+/, ''); this.drop(); this.wait(false); location.href = u; return; }   // no sign-in or no access there: open the portal itself, as before
-    this.ready = true; this.wait(false);
-    if (m === 'open') { f.hidden = false; f.focus(); document.documentElement.style.overflow = 'hidden'; }
-    else if (m === 'closed') { f.hidden = true; document.documentElement.style.overflow = ''; Live.loadToday(); }   // what was done there leaves the lists at once
+  on(f, m) {
+    if (m === 'fail') {   // no sign-in or no access there: open the portal itself, as before (only when the person asked for it)
+      const asked = this.cur === f.base && !!$('#task-wait'), u = f.base + (f.last ? '#' + f.last : ''); this.drop(f.base);
+      if (asked) { this.wait(false); location.href = u; } return; }
+    f.ready = true;
+    if (f.want) { const h = f.want; f.want = ''; f.el.contentWindow.location.hash = '#' + h; return; }
+    if (m === 'open') { this.wait(false); f.el.hidden = false; f.el.focus(); document.documentElement.style.overflow = 'hidden'; }
+    else if (m === 'closed') { f.el.hidden = true; document.documentElement.style.overflow = ''; Live.loadToday(); }   // what was done there leaves the lists at once
   },
 };
-addEventListener('message', e => { if (e.origin === location.origin && TaskPanel.el && e.source === TaskPanel.el.contentWindow && e.data && typeof e.data.akfTask === 'string') TaskPanel.on(e.data.akfTask); });
-document.addEventListener('click', e => {   // before the page's own click handling: a link to one task or event opens the panel
+addEventListener('message', e => { if (e.origin !== location.origin || !e.data || typeof e.data.akfTask !== 'string') return;
+  const f = Object.values(TaskPanel.frames).find(x => x.el.contentWindow === e.source); if (f) TaskPanel.on(f, e.data.akfTask); });
+document.addEventListener('click', e => {   // before the page's own click handling: a link to one task, event or request opens the panel
   if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   const el = e.target.closest && e.target.closest('a[href], [data-action]'), m = el && TaskPanel.hit(el.dataset.href || el.getAttribute('href'));
   if (!m) return;

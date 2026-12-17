@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-PbSzvjbc4n+WbCiIw4/IQdBZVAhic8W30nTq44uIWuc='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-BaC0cSILmRa/Mw3YhYissUiRgLh4nOuPC3DAxNLrdv8='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4208,10 +4208,10 @@ const DB = {
   async numbers(){ try{ const r=await sb.rpc("portal_number_max"); if(!r.error&&r.data) SRV_MAX=r.data; }catch(e){} },   // a database without 050 yet: as before
   /* read everything and rebuild the in-memory state object */
   /* full=false: only what is in use (open items + the last 90 days, 047_fast_loading.sql); full=true: everything.
-     A #track= link (QR code, bell) may point at an old record, so it loads everything. */
+     A #track= link (QR code, bell) opens the fast load too; only when its record is not there are the old ones fetched (see pendingTrack). */
   async load(full){
     const authLoaded=!!(await sb.auth.getSession()).data.session;
-    let part=!full&&authLoaded&&!/#track=/.test(location.hash||"");
+    let part=!full&&authLoaded;
     const page=from=>(part?sb.rpc("portal_rows_part",{p_old:false}).select("collection,id,data,created_at"):sb.from("portal_rows").select("collection,id,data,created_at"))
       .order("created_at",{ascending:true}).order("collection",{ascending:true}).order("id",{ascending:true}).range(from,from+999);
     /* Supabase returns at most 1,000 rows per request, so read page by page. A single request silently
@@ -6982,8 +6982,11 @@ function App(){
   },[]);
   const [tab,setTabRaw]=useState(()=>NEW_HASH==='procurement'||NEW_HASH==='store'?'forms':NEW_HASH?'tasks':null);
   const [modal,setModal]=useState(null); // {kind:'req'|'doc'|'stock', id}
+  /* in the main page's panel (?embed=task): say when a request window opens and closes, and (below, after the link listener is on) that this page is ready for the next link */
+  const emApp=useRef(false), emUp=useRef(0);
+  useEffect(()=>{ if(!EMBED_TASK) return; if(modal){ emApp.current=true; tellHome("open"); } else if(emApp.current){ emApp.current=false; tellHome("closed"); } },[modal]);
   const [taskOpen,setTaskOpen]=useState(()=>{ const m=/#task=([^&]+)/.exec(location.hash||""); if(m){ try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} } return m?decodeURIComponent(m[1]):null; }); // key of the task open on the Tasks page; the sticky note links here with #task=KEY
-  useEffect(()=>{ const f=()=>{ const m=/#task=([^&]+)/.exec(location.hash||""); if(!m) return; try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} setTabRaw("tasks"); setTaskOpen(decodeURIComponent(m[1])); }; addEventListener("hashchange",f); return ()=>removeEventListener("hashchange",f); },[]); // a click on the sticky note while already in this portal; setTabRaw, not setTab: this runs in the first draw, which ends at the loading screen before setTab exists
+  useEffect(()=>{ const f=()=>{ const k=/#track=([^&]+)/.exec(location.hash||""); if(k){ setPendingTrack(decodeURIComponent(k[1])); return; } const m=/#task=([^&]+)/.exec(location.hash||""); if(!m) return; try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} setTabRaw("tasks"); setTaskOpen(decodeURIComponent(m[1])); }; addEventListener("hashchange",f); return ()=>removeEventListener("hashchange",f); },[]); // a click on the sticky note while already in this portal; setTabRaw, not setTab: this runs in the first draw, which ends at the loading screen before setTab exists
   const [taskView,setTaskView]=useState("home"); // section open on the Tasks page (shown in the sidebar of the Tasks & Events portal)
   const [toasts,setToasts]=useState([]);
   /* signatures saved in any portal (one per person): loaded once after sign-in, then the page redraws */
@@ -7006,6 +7009,7 @@ function App(){
     ind.style.transform="translateY("+a.offsetTop+"px)"; ind.style.height=a.offsetHeight+"px"; ind.style.opacity="1";
     if(first){ void ind.offsetWidth; ind.style.transition=""; } });
   /* QR deep link: index.html#track=ID opens that record once signed in */
+  useEffect(()=>{ if(EMBED_TASK&&emUp.current===1){ emUp.current=2; tellHome("ready"); } });
   const [pendingTrack,setPendingTrack]=useState(()=>{ const m=/#track=([^&]+)/.exec(location.hash||""); return m?decodeURIComponent(m[1]):null; });
   const [theme,setTheme]=useState(()=>{ try{ return localStorage.getItem("akf-theme")||""; }catch(e){ return ""; } });
   useEffect(()=>{ if(theme) document.documentElement.setAttribute("data-theme",theme); else document.documentElement.removeAttribute("data-theme"); try{ localStorage.setItem("akf-theme",theme); }catch(e){} },[theme]);
@@ -7057,7 +7061,9 @@ function App(){
   if(SB_MODE&&grid===null) return html`<${BootScreen} status="loading"/>`;
   if(SB_MODE&&(!user||!tabs.length)) return html`<${NoPortalAccess} user=${user}/>`;
   if(!user) return html`<${Login} users=${state.users} onLogin=${login} sbLogin=${null}/>${html`<${Toasts} items=${toasts}/>`}`;
-  if(pendingTrack){ const id=pendingTrack; setTimeout(()=>{ setPendingTrack(null); try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} openDoc(id); },0); }
+  if(pendingTrack){ const id=pendingTrack; setTimeout(()=>{ setPendingTrack(null); try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){}
+    const here=COLLECTIONS.some(c=>(state[c]||[]).some(x=>x&&x.id===id));   // an old finished record is not in the fast load: fetch the older ones, then open
+    if(state.partial&&!here) loadOlder().then(()=>openDoc(id)); else openDoc(id); },0); }
 
   const notes=buildNotifications(state,user).filter(n=>PORTAL==="tasks"?!!(n.task||n.event||n.taskView||n.receive):!(n.task||n.event||n.taskView));
   useEffect(()=>{ if(window.AKF_NOTIFY) AKF_NOTIFY(notes.map(n=>({key:n.key||n.t,title:n.t,body:n.d,at:n.at,read:!!readKeys[n.key],pushed:/^(tas|tcm|trq)\|/.test(n.key||""),
@@ -7085,7 +7091,9 @@ function App(){
   const tvLabel=tp&&activeTab==="tasks"&&(TASK_VIEWS().find(v=>v[0]===taskView)||[])[1];
   const pageTitle=tvLabel||titles[activeTab][0];
 
-  if(EMBED_TASK){ if(!tabs.some(t=>t.id==="tasks")) tellHome("fail");
+  const modalsView=html`${modal&&modal.kind==="req"&&(()=>{ const r=state.requests.find(x=>x.id===modal.id); const allowed=r&&visibleRequests(user,[r]).length>0; return allowed?html`<${RequestModal} key=${r.id} req=${r} state=${state} user=${user} A=${A} readOnly=${readOnly} onClose=${()=>setModal(null)} openDoc=${openDoc}/>`:html`<${Modal} title="Request" sub=${modal.id} onClose=${()=>setModal(null)} narrow><${Empty} title=${r?"Not available to you":"Request not found"}>${r?"This request has not reached your step yet, or belongs to another department.":"Check the ID and try again."}<//><//>`; })()}${modal&&modal.kind==="doc"&&html`<${DocModal} key=${modal.id} id=${modal.id} state=${state} user=${user} A=${A} onClose=${()=>setModal(null)} openReq=${openReq}/>`}${modal&&modal.kind==="stock"&&html`<${StockDocModal} key=${modal.id} id=${modal.id} state=${state} onClose=${()=>setModal(null)}/>`}`;
+  if(EMBED_TASK){ const hasT=tabs.some(t=>t.id==="tasks"); if(isTasksPortal()&&!hasT) tellHome("fail"); else if(!emUp.current) emUp.current=1;
+    if(!isTasksPortal()) return html`${modalsView}${signOpen&&html`<${SignatureModal} user=${meRec} A=${A} onClose=${()=>setSignOpen(false)}/>`}<${Toasts} items=${toasts}/>`;
     return html`<div class="fo-tasks"><${Tasks} state=${state} user=${user} A=${A} taskOpen=${taskOpen} setTaskOpen=${setTaskOpen} onView=${()=>{}}/></div>
       ${signOpen&&html`<${SignatureModal} user=${meRec} A=${A} onClose=${()=>setSignOpen(false)}/>`}<${Toasts} items=${toasts}/>`; }
   if(FORM_ONLY){
@@ -7116,9 +7124,7 @@ function App(){
         <footer class="xs faint" style="text-align:center;padding-top:20px">Alkhidmat Foundation Islamabad Region · Procurement to Store · every step logged · signed in as ${user.username} · build ${BUILD} · <button class="xs" style="color:var(--brand-2);font-weight:700" onClick=${logout}>sign out</button></footer></main>
     </div>
     <nav class="mobilenav">${(tp?navItems.filter(t=>/^tv:(home|board|events|planner)$/.test(t.id)).concat(navItems.filter(t=>!/^tv:/.test(t.id))):navItems).map(t=>html`<button class=${t.on?"active":""} onClick=${t.go}><${Icon} name=${t.icon} cls="icon-lg icon"/>${t.id==="tasksettings"?"Settings":t.label.split(" ")[0]}${t.count?html`<span class="count">${t.count}</span>`:""}</button>`)}</nav>
-    ${modal&&modal.kind==="req"&&(()=>{ const r=state.requests.find(x=>x.id===modal.id); const allowed=r&&visibleRequests(user,[r]).length>0; return allowed?html`<${RequestModal} key=${r.id} req=${r} state=${state} user=${user} A=${A} readOnly=${readOnly} onClose=${()=>setModal(null)} openDoc=${openDoc}/>`:html`<${Modal} title="Request" sub=${modal.id} onClose=${()=>setModal(null)} narrow><${Empty} title=${r?"Not available to you":"Request not found"}>${r?"This request has not reached your step yet, or belongs to another department.":"Check the ID and try again."}<//><//>`; })()}
-    ${modal&&modal.kind==="doc"&&html`<${DocModal} key=${modal.id} id=${modal.id} state=${state} user=${user} A=${A} onClose=${()=>setModal(null)} openReq=${openReq}/>`}
-    ${modal&&modal.kind==="stock"&&html`<${StockDocModal} key=${modal.id} id=${modal.id} state=${state} onClose=${()=>setModal(null)}/>`}
+    ${modalsView}
     ${pw&&html`<${ChangePassword} A=${A} onClose=${()=>setPw(false)}/>`}
     ${myData&&html`<${MyDataModal} state=${state} user=${user} A=${A} onClose=${()=>setMyData(false)}/>`}
     ${signOpen&&html`<${SignatureModal} user=${meRec} A=${A} onClose=${()=>setSignOpen(false)}/>`}
