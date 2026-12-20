@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-02Ng4t5sfFDSWrctgvolL/qbOia15G69sIIl75pH9e0='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-37UDZQa8IuZAsVoqhUPTpAroRdsQxt92p8Do2fbcn1k='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4222,7 +4222,7 @@ const DB = {
     /* Supabase returns at most 1,000 rows per request, so read page by page. A single request silently
        dropped the newest rows (new tasks, requests, stock moves) once the table passed 1,000 rows. */
     let data=[], error=null;
-    const realDepts=authLoaded?loadRealDepts():null, nums=authLoaded?DB.numbers():null;
+    const realDepts=authLoaded?loadRealDepts():null, nums=authLoaded?DB.numbers():null, ocP=part?sb.rpc("portal_old_counts").then(x=>x,()=>({error:true})):null;   // asked together with the rows, not after them
     for(let from=0;;from+=1000){
       let res=await page(from);
       if(res.error&&fast&&from===0){ fast=false; res=await page(0); }   // a database without 077 yet: with the files, as before
@@ -4254,7 +4254,7 @@ const DB = {
         return !taskIds.has(d)&&!/^JD-/.test(d)&&!(PORTAL==="procurement"&&/^(GIN|AKF-BEN|AKF-ISB)/.test(d)); }); }
     state.empty = data.length===0; state.authLoaded = authLoaded;
     state.partial = part; state.oldCounts = null;
-    if(part){ const oc=await sb.rpc("portal_old_counts"); state.oldCounts=oc.error?null:oc.data; }
+    if(part&&ocP){ const oc=await ocP; state.oldCounts=oc.error?null:oc.data; }
     state.seeded = state.requests.length>0;
     return state;
   },

@@ -320,9 +320,17 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   window.AKF_DESK = { turnOn: () => turnOn(), isOn: () => "Notification" in window && Notification.permission === "granted",
     portals: () => portalsOnce().then(d => d || []),   // for the Jazba rail on portals
     /* Sign out from the top strip, for a portal with no sign-out button of its own: this device only, then the main page */
-    signOut: async () => { if (window.AKF_DRAFT) AKF_DRAFT.clear(); await sb.auth.signOut({ scope: "local" }).catch(() => {}); location.href = BASE; },
+    signOut: async () => { if (window.AKF_DRAFT) AKF_DRAFT.clear(); try { sessionStorage.removeItem("akf-sigs"); } catch (e) {} await sb.auth.signOut({ scope: "local" }).catch(() => {}); location.href = BASE; },
     /* one signature per person for every portal (027_one_signature.sql): e-mail → picture, read once per page */
-    signatures: () => sigP || (sigP = sb.rpc("core_signatures_all").then(r => { const m = {}; (r.data || []).forEach(x => { m[String(x.email).toLowerCase()] = x.image; }); return m; }).catch(() => { sigP = null; return {}; })),
+    /* 078: the pictures (about 1 MB) are kept for this browser session and fetched again only when the stamp says one changed */
+    signatures: () => sigP || (sigP = (async () => {
+      const K = "akf-sigs"; let stamp = null, had = null;
+      try { const r = await sb.rpc("core_signatures_stamp"); if (!r.error && typeof r.data === "string") stamp = r.data; } catch (e) {}   // a database without 078: fetch as before
+      if (stamp !== null) { try { had = JSON.parse(sessionStorage.getItem(K) || "null"); } catch (e) {} if (had && had.stamp === stamp && had.map) return had.map; }   // the stamp is given only to a person who may read them, and matches only the same pictures
+      const r = await sb.rpc("core_signatures_all"); if (r.error) throw r.error;
+      const m = {}; (r.data || []).forEach(x => { m[String(x.email).toLowerCase()] = x.image; });
+      if (stamp !== null) { try { sessionStorage.setItem(K, JSON.stringify({ stamp, map: m })); } catch (e) { try { sessionStorage.removeItem(K); } catch (x) {} } }   // no room: just not kept
+      return m; })().catch(() => { sigP = null; return {}; })),
     saveSignature: img => sb.rpc("core_signature_save", { p_image: img || "" }).then(r => { sigP = null; if (r.error) throw r.error; }) };
   let sigP = null;
   // a portal hands over its whole bell list: keep a copy for the bell on every page (036), then ring the new ones
