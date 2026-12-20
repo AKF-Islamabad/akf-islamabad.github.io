@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-hOoHaJ6edY5MZuzo+T9OGyrSiZg68f/5z5BHatyHUYA='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-fNXrcj+kzXBOhOsBndpDJZAyOpfq9A2Ukg9ukD0g9Ek='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4212,10 +4212,12 @@ const DB = {
   /* read everything and rebuild the in-memory state object */
   /* full=false: only what is in use (open items + the last 90 days, 047_fast_loading.sql); full=true: everything.
      A #track= link (QR code, bell) opens the fast load too; only when its record is not there are the old ones fetched (see pendingTrack). */
-  async load(full){
+  /* 077: the lists come WITHOUT the files kept inside records (each is a short "@file:…" marker); the full record is fetched when a
+     person opens it (DB.row). raw=true: everything with its files, for a backup. */
+  async load(full,raw){
     const authLoaded=!!(await sb.auth.getSession()).data.session;
-    let part=!full&&authLoaded;
-    const page=from=>(part?sb.rpc("portal_rows_part",{p_old:false}).select("collection,id,data,created_at"):sb.from("portal_rows").select("collection,id,data,created_at"))
+    let part=!full&&authLoaded&&!raw, fast=authLoaded&&!raw;
+    const page=from=>(fast?sb.rpc("portal_rows_fast",{p_scope:part?"part":"all"}).select("collection,id,data,created_at"):part?sb.rpc("portal_rows_part",{p_old:false}).select("collection,id,data,created_at"):sb.from("portal_rows").select("collection,id,data,created_at"))
       .order("created_at",{ascending:true}).order("collection",{ascending:true}).order("id",{ascending:true}).range(from,from+999);
     /* Supabase returns at most 1,000 rows per request, so read page by page. A single request silently
        dropped the newest rows (new tasks, requests, stock moves) once the table passed 1,000 rows. */
@@ -4223,6 +4225,7 @@ const DB = {
     const realDepts=authLoaded?loadRealDepts():null, nums=authLoaded?DB.numbers():null;
     for(let from=0;;from+=1000){
       let res=await page(from);
+      if(res.error&&fast&&from===0){ fast=false; res=await page(0); }   // a database without 077 yet: with the files, as before
       if(res.error&&part&&from===0){ part=false; res=await page(0); }   // a database without 047 yet: everything, as before
       if(res.error){ error=res.error; break; }
       data=data.concat(res.data||[]);
@@ -4257,14 +4260,17 @@ const DB = {
   },
   /* the old finished items that load() left out, page by page */
   async loadOlder(){
-    let rows=[];
+    let rows=[], fast=true;
     for(let from=0;;from+=1000){
-      const res=await sb.rpc("portal_rows_part",{p_old:true}).select("collection,id,data,created_at").in("collection",PORTAL_COLLECTIONS.concat(["users","settings","audit"])).order("created_at",{ascending:true}).order("collection",{ascending:true}).order("id",{ascending:true}).range(from,from+999);
+      const q=r=>r.select("collection,id,data,created_at").in("collection",PORTAL_COLLECTIONS.concat(["users","settings","audit"])).order("created_at",{ascending:true}).order("collection",{ascending:true}).order("id",{ascending:true}).range(from,from+999);
+      let res=fast?await q(sb.rpc("portal_rows_fast",{p_scope:"old"})):null; if(!res||res.error){ fast=false; res=await q(sb.rpc("portal_rows_part",{p_old:true})); }
       if(res.error) throw res.error;
       rows=rows.concat(res.data||[]); if(!res.data||res.data.length<1000) break;
     }
     return rows;
   },
+  /* one record with its files (077) */
+  async row(c,id){ const { data, error } = await sb.from("portal_rows").select("data").eq("collection",c).eq("id",id).maybeSingle(); if(error) throw error; return data?data.data:null; },
   /* write only what changed between prev and next */
   async save(prev,next){
     const upserts=[], deletes=[];
@@ -4738,7 +4744,14 @@ function itemPhoto(file,done){ if(!file||!String(file.type).startsWith("image/")
 const VIEW_TYPES=/^(application\/pdf|image\/(png|jpe?g|gif|webp)|text\/plain)$/i;
 const EXT_OF={"application/pdf":"pdf","application/msword":"doc","application/vnd.openxmlformats-officedocument.wordprocessingml.document":"docx","application/vnd.ms-excel":"xls",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"xlsx","image/jpeg":"jpg","image/png":"png","image/webp":"webp","text/csv":"csv","text/plain":"txt"};
+/* 077: the file strings of a record, in a fixed order (the same fields the database marks) */
+const fileVals=(c,r)=>c==="requests"?[...(r.attachments||[]).map(a=>a&&a.data),...(r.items||[]).map(i=>i&&i.photo),...(r.items||[]).map(i=>i&&i.doc&&i.doc.data)]:c==="rfqs"?(r.quotes||[]).map(q=>q&&q.file):[];
+const isMark=v=>typeof v==="string"&&v.startsWith("@file:");
+const hasMark=(c,r)=>fileVals(c,r).some(isMark);
+/* a backup must carry the real files, never markers */
+const backupJson=async state=>JSON.stringify(SB_MODE?await DB.load(true,true):state);
 function openStoredFile(u,name){
+  if(isMark(u)){ (window.__akfFile?window.__akfFile(u):Promise.resolve(null)).then(v=>{ if(v&&!isMark(v)) openStoredFile(v,name); else window.__toast&&window.__toast("The file is still loading. Try again in a moment.","bad"); }); return; }
   const s=String(u||"");
   if(!/^data:/i.test(s)){ const x=safeUrl(s); if(x!=="about:blank") window.open(x,"_blank","noopener"); else window.__toast&&window.__toast("This file could not be opened.","bad"); return; }
   try{
@@ -5096,7 +5109,7 @@ function makeActions(commit, user, toast){
       STORES=list; toast("Stores saved","ok"); },
     saveSettings(st){ commit(d=>{ const txt=x=>x&&typeof x==="object"?JSON.stringify(x):String(x); const diffs=Object.keys(st).filter(k=>txt(d.settings[k])!==txt(st[k])).map(k=>k==="committee"?"purchase committee changed":`${k}: ${d.settings[k]} → ${st[k]}`); d.settings={...d.settings,...st}; if(diffs.length) log(d,"SETTINGS","Settings changed",diffs.join(" · ")); }); toast("Settings saved","ok"); },
     async changePasswordSB(next){ try{ await DB.changePassword(next); commit(d=>{ log(d,user.username,"Password changed",""); });   /* the password lives only in Supabase Auth, never on the profile */ toast("Password changed","ok"); return true; }catch(e){ toast(/password/i.test(e.message||"")&&!/[{}<>]/.test(e.message)?e.message:errRef(e,"Could not change password"),"bad"); return false; } },
-    async restoreSB(json){ try{ const s=JSON.parse(json); if(!s||!Array.isArray(s.requests)) throw new Error("not a backup"); await DB.replaceAll(s,true); toast("Backup restored","ok"); setTimeout(()=>location.reload(),600); }catch(e){ toast(errRef(e,"Restore failed"),"bad"); } },
+    async restoreSB(json){ try{ const s=JSON.parse(json); if(!s||!Array.isArray(s.requests)) throw new Error("not a backup"); if(json.includes('"@file:')) throw new Error("this backup file has no attached files in it and cannot be restored"); await DB.replaceAll(s,true); toast("Backup restored","ok"); setTimeout(()=>location.reload(),600); }catch(e){ toast(errRef(e,"Restore failed"),"bad"); } },
     changePassword(current,next){ let ok=false; commit(d=>{ const u=d.users.find(u=>u.id===user.id); if(u.password===current){ u.password=next; ok=true; log(d,u.username,"Password changed",""); } }); toast(ok?"Password changed":"Current password is incorrect",ok?"ok":"bad"); return ok; },
     reorder(items){ let id; commit(d=>{ id=nextNumber(d,`AKF-MR-${YEAR}-`); const req={ id, type:"procurement", createdAt:nowISO(), dept:"Admin", requesterId:user.id, requester:user.name, purpose:"Reorder — items below minimum stock level", donor:"General Fund", projectCode:"GEN-"+YEAR, urgency:"Normal", status:"active", stage:"submitted", items, links:{}, timeline:[{at:nowISO(),stage:"submitted",action:"Reorder request raised from stock alerts",comment:items.map(i=>`${i.name} ×${i.qty}`).join(", "),...who()}] }; req.flow=flowSnapshot("procurement",flowTotal(req)); d.requests.unshift(req); log(d,id,"Reorder request raised","",req.dept); }); toast(`${id} raised for ${items.length} item${items.length>1?"s":""}`,"ok"); return id; },
 
@@ -6623,7 +6636,7 @@ function Settings({state,A,user}){
 
 function BackupCard({state,A}){
   const fileRef=useRef();
-  const backup=()=>{ const ok=downloadText(`AKF-portal-backup-${nowISO().slice(0,10)}.json`,JSON.stringify(state),"application/json"); window.__toast(ok?"Backup downloaded":"Download blocked here — open the HTML file directly to download backups",ok?"ok":"bad"); };
+  const backup=async()=>{ let j; try{ j=await backupJson(state); }catch(e){ window.__toast(errRef(e,"The backup could not be prepared"),"bad"); return; } const ok=downloadText(`AKF-portal-backup-${nowISO().slice(0,10)}.json`,j,"application/json"); window.__toast(ok?"Backup downloaded":"Download blocked here — open the HTML file directly to download backups",ok?"ok":"bad"); };
   const restore=e=>{ const f=e.target.files[0]; if(!f) return; if(!confirm("Restore will replace ALL current data with the backup. Continue?")){ e.target.value=""; return; } const rd=new FileReader(); rd.onload=()=>SB_MODE?A.restoreSB(rd.result):A.restore(rd.result); rd.readAsText(f); };
   return html`<${Card} title="Backup & restore" desc="Everything in this portal — users, requests, stock, documents, budgets — as one JSON file"><div class="stack">
     ${SB_MODE?html`<div class="notice notice-ok"><${Icon} name="shield"/><span>Connected to the shared Supabase database — every user sees the same live data. Supabase keeps its own daily backups; download a JSON copy too for the office records.</span></div>${!state.seeded&&html`<div class="notice notice-warn"><${Icon} name="alert"/><span>The database is empty. Load the demo data to explore, or start entering real vendors, stock and budgets.</span></div>`}`:html`<div class="notice notice-info"><${Icon} name="shield"/><span>This copy of the portal keeps its data in the browser it runs in. Download a backup regularly and keep it with the office records; restoring it on another device gives that device the same data.</span></div>`}
@@ -6834,8 +6847,8 @@ function RegisterImport({state,A}){
   const docCount=res?new Set(Object.values(numbers)).size:0;
   const errors=res?["items","received","issued"].reduce((s,k)=>s+res[k].filter(x=>x.error).length,0):0;
   const untyped=res?ok("received").filter(r=>!r.type).length:0;
-  const run=()=>{ if(mode==="replace"){ if(!confirm(`Replace all stock?\n\nThis removes the ${state.stock.length} current items, their ledger and the store documents that are not linked to a request, then loads this file.\nA backup file is downloaded first.`)) return;
-      downloadText(`AKF-backup-before-stock-import-${nowISO().slice(0,10)}.json`,JSON.stringify(state),"application/json"); }
+  const run=async()=>{ if(mode==="replace"){ if(!confirm(`Replace all stock?\n\nThis removes the ${state.stock.length} current items, their ledger and the store documents that are not linked to a request, then loads this file.\nA backup file is downloaded first.`)) return;
+      downloadText(`AKF-backup-before-stock-import-${nowISO().slice(0,10)}.json`,await backupJson(state),"application/json"); }
     const r=A.importRegister({items:ok("items"),received:ok("received").map(x=>({...x,type:x.type||defType})),issued:ok("issued"),store,replace:mode==="replace",openingDate:openDate,defaultType:defType});
     setDone({...r,file:res.file}); setRes(null); };
   const chk=x=>x.error?html`<${Tag} tone="bad">${x.error}</${Tag}>`:html`<${Tag} tone="ok">OK</${Tag}>`;
@@ -7109,8 +7122,17 @@ function App(){
   const login=id=>{ setSessionId(id); try{ sessionStorage.setItem(SESSION_KEY,id); }catch(e){} setTabRaw(null); toast(`Welcome, ${state.users.find(u=>u.id===id).name}`,"ok"); };
   const sbLogin=async(username,password)=>{ const au=await DB.signIn(username,password); const fresh=await DB.load(); setState(fresh); const state=fresh; const p=profileFor(state,au); if(!p&&state.users.length>0){ await DB.signOut(); throw new Error("This login has no portal profile yet. Ask the Super Admin to add you under Users with the same username."); } if(p&&!p.active){ await DB.signOut(); throw new Error("This account is deactivated."); } setAuthUser(au); setTabRaw(null); toast(`Welcome, ${p?p.name:"Super Admin"}`,"ok"); };
   const logout=()=>{ setToasts([]); setBell(false); setSessionId(null); if(SB_MODE){ Promise.resolve(DB.signOut()).finally(()=>location.replace(PORTAL_HOME)); setAuthUser(null); } try{ sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem(SESSION_KEY); }catch(e){} setModal(null); };
-  const openReq=id=>setModal({kind:"req",id});
-  const openDoc=(id,kind)=>{ if(/^AKF-(MR|SR)-/.test(id)) return openReq(id); if(kind==="stock"||/^AKF-ISB-/.test(id)) { setModal({kind:"stock",id}); return; } setModal({kind:"doc",id}); };
+  /* 077: a record opened by a person gets its files (one small download); the state changes without a save */
+  const hyd=useRef({});
+  const hydrate=(c,id)=>{ if(!SB_MODE||!id) return Promise.resolve(); const row=(stateRef.current[c]||[]).find(x=>x&&x.id===id); if(!row||!hasMark(c,row)) return Promise.resolve();
+    const k=c+"/"+id; return hyd.current[k]||(hyd.current[k]=(async()=>{ try{ await saving.current; const d=await DB.row(c,id);
+        if(d){ if(c==="requests") migrateRequest(d); const st=stateRef.current; const next={...st,[c]:st[c].map(x=>x&&x.id===id?d:x)}; if(c==="rfqs") normalizeVendorQuotes(next); stateRef.current=next; setState(next); } }
+      catch(e){ console.warn("[files]",e&&e.message); } finally{ delete hyd.current[k]; } })()); };
+  const hydrateDoc=id=>{ const st=stateRef.current; const r=(st.requests||[]).find(x=>x&&x.id===id); if(r){ hydrate("requests",id); if(r.links&&r.links.rfq) hydrate("rfqs",r.links.rfq); } else if((st.rfqs||[]).some(x=>x&&x.id===id)) hydrate("rfqs",id); };
+  window.__akfFile=async mark=>{ for(const c of ["requests","rfqs"]){ const row=(stateRef.current[c]||[]).find(x=>x&&fileVals(c,x).includes(mark)); if(!row) continue;
+      const i=fileVals(c,row).indexOf(mark); await hydrate(c,row.id); const now=(stateRef.current[c]||[]).find(x=>x&&x.id===row.id); return now?fileVals(c,now)[i]:null; } return null; };
+  const openReq=id=>{ hydrateDoc(id); setModal({kind:"req",id}); };
+  const openDoc=(id,kind)=>{ if(/^AKF-(MR|SR)-/.test(id)) return openReq(id); hydrateDoc(id); if(kind==="stock"||/^AKF-ISB-/.test(id)) { setModal({kind:"stock",id}); return; } setModal({kind:"doc",id}); };
 
   if(!user&&EMBED_TASK) tellHome("fail");
   if(SB_MODE&&!authUser){ setTimeout(()=>location.replace(PORTAL_HOME),0); return html`<${BootScreen} status="loading"/>`; }   /* sign in on the main page */
@@ -8954,7 +8976,7 @@ function VendorPO({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-12-19 store";
+const BUILD="2026-12-20 store";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));
