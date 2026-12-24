@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-8T8eY8gaDIexAwrW+i53BUCjcowLq1qhm5fLqLGoBHw='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-e1p+QBaoDkQd0g1AbMafoWCi7cRaaWUzyn1oAk5b8fs='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4856,7 +4856,12 @@ function makeActions(commit, user, toast){
     sendAgainLocal(reqId,why,restart){ commit(d=>{ const r=d.requests.find(r=>r.id===reqId); if(!r||r.status!=="rejected") return; r.status="active"; if(restart) r.stage="submitted";
         const a="Sent again for approval"+(restart?" (approvals start again)":""); r.timeline.push({at:nowISO(),stage:r.stage,action:a,comment:why,...who()}); log(d,r.id,a,why,r.dept); }); toast("Sent again for approval"); },
     resubmitLocal(reqId,patch,note){ commit(d=>{ const r=d.requests.find(r=>r.id===reqId); if(!r||!r.correction) return; const c=r.correction, t0=flowTotal(r); Object.assign(r,patch);
-        const again=!!c.restart||flowTotal(r)>t0; if(again){ r.stage="submitted"; r.flow=flowSnapshot(r.type,flowTotal(r)); } else r.stage=c.stage||r.stage; delete r.correction;
+        const again=!!c.restart; r.stage=c.stage||r.stage;
+        if(again){ r.stage="submitted"; r.flow=flowSnapshot(r.type,flowTotal(r)); }
+        else if(flowTotal(r)!==t0&&Array.isArray(r.flow)){ /* 083: path for the new amount, continue after the last step already done */
+          const of=r.flow, nf=flowSnapshot(r.type,flowTotal(r)), oi=of.findIndex(s=>s.key===r.stage);
+          if(nf.length&&oi>=0){ let ns=nf[0].key; for(const s of nf){ const j=of.findIndex(o=>o.key===s.key); if(j<0||j>oi||of[j].owner!==s.owner||of[j].kind!==s.kind) break; ns=s.key; } r.stage=ns; r.flow=nf; } }
+        delete r.correction;
         r.timeline.push({at:nowISO(),stage:r.stage,action:again?"Corrected and resubmitted (approvals start again)":"Corrected and resubmitted",comment:note,...who()}); });
       toast("Resubmitted"); },
     /* One step forward in the approval matrix — only the owner of the next step can call it (no auto-approval, no bypass). */
@@ -5267,13 +5272,13 @@ function CorrectionBox({req,user,readOnly,A}){
     window.__toast&&window.__toast(ok(data)); setTimeout(()=>location.reload(),900); };
   const KEEP=["name","category","uom","qty","price","itemId","photo","doc"];
   const clean=()=>items.map(i=>Object.fromEntries(Object.entries(i).filter(([k,v])=>KEEP.includes(k)&&v!==undefined&&v!==null&&v!=="").map(([k,v])=>[k,k==="qty"||k==="price"?Number(v)||0:v])));
-  if(c) return html`<div class="notice notice-warn"><${Icon} name="alert"/><span><b>Sent back for correction</b> by ${c.by} · ${fmtDT(c.at)}: ${c.reason}. ${c.restart?"After the correction the approvals start again from the first step.":"After the correction it continues at the step it was waiting at (or starts again if the amount goes up)."}</span></div>
+  if(c) return html`<div class="notice notice-warn"><${Icon} name="alert"/><span><b>Sent back for correction</b> by ${c.by} · ${fmtDT(c.at)}: ${c.reason}. ${c.restart?"After the correction the approvals start again from the first step.":"After the correction it continues at the step it was waiting at. If the amount changes, only the approvals the new amount needs are asked."}</span></div>
     ${mine&&!readOnly&&html`<div class="actions no-print"><h4>Correct and resubmit</h4>
       <label class="field"><span>Purpose</span><textarea class="textarea" value=${purpose} onInput=${e=>setPurpose(e.target.value)}/></label>
       <${ItemsEditor} items=${items} onChange=${setItems} stock=${[]}/>
       <input class="input" placeholder="What you corrected (optional)" value=${note} onInput=${e=>setNote(e.target.value)}/>
       <div class="row wrap"><button class="btn btn-primary" disabled=${busy||!purpose.trim()} onClick=${()=>run("portal_resubmit",{p_id:req.id,p_patch:{items:clean(),purpose:purpose.trim()},p_note:note.trim()},
-        d=>d==="restart"?"Resubmitted: the approvals start again from the first step":"Resubmitted: it continues at the step it was waiting at")}><${Icon} name="check"/>${busy?"Sending…":"Resubmit"}</button></div></div>`}`;
+        d=>d==="restart"?"Resubmitted: the approvals start again from the first step":d==="moved"?"Resubmitted: the amount changed, so only the approvals it now needs are asked":"Resubmitted: it continues at the step it was waiting at")}><${Icon} name="check"/>${busy?"Sending…":"Resubmit"}</button></div></div>`}`;
   if((isSuper||buyer)&&!readOnly&&req.status==="active"&&req.stage!=="closed") return html`<details class="card no-print" style="box-shadow:none;margin-bottom:10px"><summary style="cursor:pointer;padding:10px 14px;font-weight:700">↩ Send back for correction${isSuper?" (Super Admin)":""}</summary>
     <div class="card-b stack" style="gap:8px"><textarea class="textarea" placeholder="What must be corrected (required), e.g. quantity of rice is wrong" value=${why} onInput=${e=>setWhy(e.target.value)}/>
       ${isSuper?html`<label class="row" style="gap:8px"><input type="checkbox" checked=${restart} onChange=${e=>setRestart(e.target.checked)}/><span>Restart approvals from the first step after the correction (otherwise it continues at the step it is waiting at now)</span></label>`:html`<div class="xs faint">Use this when the real price is more than the approved amount. If the corrected amount is higher, the approvals start again from the first step; otherwise it comes back to this step.</div>`}
