@@ -3,3 +3,7 @@
 81bb08c67d39d6308cd9f27bf259821b559a4f35:procurement/index.html:generic-api-key:1061
 81bb08c67d39d6308cd9f27bf259821b559a4f35:tasks/index.html:generic-api-key:1061
 81bb08c67d39d6308cd9f27bf259821b559a4f35:store/index.html:generic-api-key:1061
+# The same library line in the next old commit, 4fd6c67 (2026-10-31). Checked 2026-12-22: no key in it.
+4fd6c67a148f8b5e4b5d895f70d89608a6d01996:procurement/index.html:generic-api-key:1414
+4fd6c67a148f8b5e4b5d895f70d89608a6d01996:tasks/index.html:generic-api-key:1414
+4fd6c67a148f8b5e4b5d895f70d89608a6d01996:store/index.html:generic-api-key:1414

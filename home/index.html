@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by tools/csp-hash.js (inline scripts by hash). Fonts, the background library and images are all served from this site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-1gTSMydRlNUHhCw1sAcNGMvR3ZV1T8jG7LpIzKVqp/s='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-ibDHKe1ZeDUPr2zYxv+oj9dFcU7J2rhIzPRAadu4A6c='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -3555,16 +3555,19 @@ class AdminView {
    window (?embed=task). This page never closes, so there is nothing to wait for on the way back; each frame is kept, so the next
    one opens at once (asked 2026-12-16), and the portal of the newest waiting item is made ready ahead (asked 2026-12-17). */
 const TaskPanel = {
-  RE: /^([^?#]*\/)#((?:task=(?!view:)|track=)[\w:|.-]+)$/, frames: {}, cur: '',
-  hit(u) { const m = Live.on && Live.me && this.RE.exec(u || ''); return m && Live.nav().some(x => ['tasks', 'procurement', 'store'].includes(x.id) && x.href.split('#')[0] === m[1]) ? m : null; },
+  RE: /^([^?#]*\/)#((?:task=(?!view:)|track=|case=|req=)[\w:|.-]+)$/, frames: {}, cur: '',
+  // Fleet, Assistance, HR and Requests show one record too (asked 2026-12-22). They read the link once, when they start: a fresh frame each time
+  fresh(base) { return Live.nav().some(x => ['fleet', 'assistance', 'hr', 'reqhub'].includes(x.id) && x.href.split('#')[0] === base); },
+  hit(u) { const m = Live.on && Live.me && this.RE.exec(u || ''); return m && Live.nav().some(x => ['tasks', 'procurement', 'store', 'fleet', 'assistance', 'hr', 'reqhub'].includes(x.id) && x.href.split('#')[0] === m[1]) ? m : null; },
   frame(base, hash) {
     const el = document.createElement('iframe'); el.className = 'task-frame'; el.title = 'Details'; el.hidden = true;
     el.src = base + '?embed=task&theme=' + (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light') + (hash ? '#' + hash : '');
     document.body.append(el); return this.frames[base] = { el, base, ready: false, want: '', last: hash };
   },
   warm() { if (Object.keys(this.frames).length || navigator.connection?.saveData) return;   // one portal only, and not on a data-saving phone
-    const m = ((Live.today && Live.today.actions) || []).map(x => this.hit(Live.link(x))).find(Boolean); if (m) this.frame(m[1], ''); },
+    const m = ((Live.today && Live.today.actions) || []).map(x => this.hit(Live.link(x))).find(x => x && !this.fresh(x[1])); if (m) this.frame(m[1], ''); },
   open(base, hash) {
+    if (this.fresh(base)) this.drop(base);
     const f = this.frames[base]; this.cur = base; this.wait(true);
     if (!f) return void this.frame(base, hash);
     f.last = hash; if (f.ready) f.el.contentWindow.location.hash = '#' + hash; else f.want = hash;   // still starting: it gets the link when it says "ready"
@@ -4570,6 +4573,7 @@ const Auth = {
     const { error } = await Live.sb.auth.signInWithPassword({ email: Live.loginEmail(user), password: pw });
     if (error) { done(); return this.error(/rate|too many/i.test(error.message) ? 'Too many attempts. Wait a few minutes and try again.' : 'E-mail or password is incorrect.', '#lg-pass'); }
     $('#lg-pass').value = '';
+    try { Live.sb.rpc('auditor_log', { p_action: 'LOGIN' }).then(() => {}, () => {}); } catch (e) {}   // 080: recorded by the database for an auditor only
     // tell the browser's password manager about the good sign-in, so it offers "Save password?" (this page signs in without leaving, so the browser cannot tell by itself)
     try { if (window.PasswordCredential && navigator.credentials) navigator.credentials.store(new PasswordCredential({ id: user, password: pw })).catch(() => {}); } catch (e) {}
     try { if ($('#lg-remember').checked) localStorage.setItem('akf-last-user', user); else localStorage.removeItem('akf-last-user'); } catch (e) {}
@@ -4645,6 +4649,7 @@ const Auth = {
       Live.me = null; Live.portals = []; Live.inbox = [];
       clearTimeout(Live.timer); Live.today = null; try { sessionStorage.removeItem('akf-home'); } catch (e) {} TaskPanel.drop();
       $('#sign-btn').hidden = true; $('#training-btn').hidden = true;
+      try { await Live.sb?.rpc('auditor_log', { p_action: 'LOGOUT' }); } catch (e) {}   // 080: an auditor's sign-out is recorded
       try { await Live.sb?.auth.signOut({ scope: 'global' }); } catch (e) {}   // as before: signs out of every portal
       Notifs.render();
     }

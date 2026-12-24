@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by erp/tools/build-assistance.js (and again by tools/csp-hash.js on deploy) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-K5WnjOvbQ//IAAaOeGyKBmwYpqk0uoxveT5zLXUAc1o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-J6cZYrxnPK4RS4CQN/iuUqp1lbesAy/25HbQNTPJQks='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
-<script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
+<script>(function(){var ok=window.self===window.top;if(!ok&&window.parent===window.top&&/[?&]embed=task(&|$)/.test(location.search)){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1477,11 +1477,13 @@ function applyRow(c, id, data) {
   if (c === "config" && id === "settings") { reloadSettings(); return; }
   if (c === "audit" && data && !A.audit.some(x => x.id === id)) A.audit.push(Object.assign({ id }, data));
 }
+let AUD = null;   // 081: an auditor reads masked records from the database and cannot export
 async function loadAll() {
+  if (AUD === null) { try { AUD = (await SB.rpc("core_is_auditor")).data === true; } catch (e) { AUD = false; } }
   const cols = ["applications", "notifications", "seen"].concat(can("applicant") ? ["applicantpii"] : [], can("audit") ? ["audit"] : []);
   const rows = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await SB.from("assistance_rows").select("collection,id,data").in("collection", cols).order("collection").order("id").range(from, from + 999);
+    const { data, error } = await (AUD ? SB.rpc("assistance_rows_masked") : SB.from("assistance_rows")).select("collection,id,data").in("collection", cols).order("collection").order("id").range(from, from + 999);
     if (error) throw new Error(erpErr(error, "The applications could not be loaded"));
     rows.push(...(data || [])); if (!data || data.length < 1000) break;
   }
@@ -1662,6 +1664,7 @@ function viewAll() {
 }
 /* CSV of the list as filtered (Applications → Export); CNIC / mobile only with the Applicant details tick */
 function downloadCsv() {
+  if (AUD) return toast("View-only account: exports are not available", "error");
   if (!can("applications", "export")) return toast("You need Applications → Export", "error");
   const pii = can("applicant"), cell = v => { let s = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
   const rows = [["Tracking ID", "Applicant", ...(pii ? ["CNIC", "Mobile"] : []), "Zone", "UC number", "Department", "Category", "Type", "Requested (Rs)", "Items", "Recommended (Rs)", "Approved (Rs)", "Paid (Rs)", "Status", "Registered", "Days at stage"]]
@@ -2065,6 +2068,7 @@ function viewReports() {
 }
 async function loadSummary() { try { A.summary = await rpc("assistance_summary", {}, "The figures could not be loaded"); } catch (e) { A.summary = { total: 0, open: 0, overdue: 0, byStatus: {}, byDepartment: [], byType: {}, disbursedPKR: 0, disbursedThisMonthPKR: 0, completedThisMonth: 0, registeredThisMonth: 0 }; toast(e.message, "error"); } if (V.view === "reports") render(); }
 function summaryCsv() {
+  if (AUD) return toast("View-only account: exports are not available", "error");
   const s = A.summary; if (!s || !can("reports", "export")) return;
   const rows = [["Department", "Total", "In progress", "Completed", "Rejected", "Disbursed (Rs)"], ...(s.byDepartment || []).map(x => [x.department, x.total, x.open, x.completed, x.rejected, x.disbursedPKR]),
     [], ["Zone", "UC number", "Total", "In progress", "Completed", "Rejected", "Disbursed (Rs)"], ...(s.byArea || []).map(x => [x.zone, x.uc, x.total, x.open, x.completed, x.rejected, x.disbursedPKR])];

@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-37UDZQa8IuZAsVoqhUPTpAroRdsQxt92p8Do2fbcn1k='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-8T8eY8gaDIexAwrW+i53BUCjcowLq1qhm5fLqLGoBHw='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -3833,6 +3833,7 @@ const ROLE_TABS = {
   staff:         ["tasks"],
 };
 const READ_ONLY_ROLES = ["gen_sec"];
+const AUDITOR_TABS = ["procurement","vendors","store","finance","reports","log"];
 /* the main page's "+" button opens a form directly: #new=procurement | store | task | event | engagement (read once) */
 let NEW_HASH=(/^#new=(procurement|store|task|event|engagement)$/.exec(location.hash||"")||[])[1]||null;
 if(NEW_HASH){ try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} }
@@ -4270,7 +4271,8 @@ const DB = {
     return rows;
   },
   /* one record with its files (077) */
-  async row(c,id){ const { data, error } = await sb.from("portal_rows").select("data").eq("collection",c).eq("id",id).maybeSingle(); if(error) throw error; return data?data.data:null; },
+  async row(c,id){ const g=await sb.rpc("portal_row_get",{p_collection:c,p_id:id}); if(!g.error) return g.data||null;   /* 081: masked by the database for an auditor; the old direct read stays as the fallback */
+    const { data, error } = await sb.from("portal_rows").select("data").eq("collection",c).eq("id",id).maybeSingle(); if(error) throw error; return data?data.data:null; },
   /* write only what changed between prev and next */
   async save(prev,next){
     const upserts=[], deletes=[];
@@ -4411,7 +4413,12 @@ const Card = ({title,desc,right,children,cls=""}) => html`<section class=${"card
    With a dialog open, the dialog is printed; otherwise the current page (no sidebar). */
 const keepSel=(from,to)=>{ const b=to.querySelectorAll("select"); from.querySelectorAll("select").forEach((x,i)=>{ if(!b[i]) return; [...b[i].options].forEach((o,j)=>j===x.selectedIndex?o.setAttribute("selected",""):o.removeAttribute("selected"));
   if(x.selectedIndex<0) b[i].prepend(new Option("","",true,true)); }); };   // nothing chosen stays empty, not the first name
+/* 080: an auditor's actions are recorded by the database (auditor_log does nothing for anyone else): which record was
+   opened, which file, which PDF, what was searched. The address and the browser are taken by the database itself. */
+let AUD_ON=false, AUD_REC="";
+const audLog=(a,r)=>{ if(!AUD_ON||!SB_MODE) return; try{ sb.rpc("auditor_log",{p_action:a,p_record:String(r||"").slice(0,200)}).then(()=>{},()=>{}); }catch(e){} };
 function printNode(node,part1){
+  audLog("DOWNLOAD_PDF",AUD_REC||document.title);
   if(!node){ window.print(); return; }
   let root=document.getElementById("print-root"); if(!root){ root=document.createElement("div"); root.id="print-root"; document.body.appendChild(root); }
   const clone=node.cloneNode(true); keepSel(node,clone); clone.querySelectorAll(".no-print,.modal-f,.card-print,.close"+(part1?",.p2":"")).forEach(n=>n.remove());
@@ -4497,7 +4504,8 @@ function QR({text,caption}){
   const svg = useMemo(()=>{ try{ const q=qrcode(0,"M"); q.addData(text); q.make(); return q.createSvgTag({cellSize:4,margin:0,scalable:true}); }catch(e){ return ""; } },[text]);
   return html`<div class="qr"><div dangerouslySetInnerHTML=${{__html:svg}}/><div class="cap">${caption||text}</div></div>`;
 }
-function downloadText(name,text,type){ try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); return true; }catch(e){ return false; } }
+function downloadText(name,text,type){ if(AUD_ON){ window.__toast&&window.__toast("View-only account: exports are not available","bad"); return; }
+  try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); return true; }catch(e){ return false; } }
 /* QR codes point at this same portal (…/index.html#track=ID): scanning with any phone camera opens the record after sign-in. */
 const trackUrl = id => { try{ if(/^https?:/.test(location.protocol)) return location.origin+location.pathname+"#track="+encodeURIComponent(id); }catch(e){} return "AKF:"+id; };
 /* Pull an ID out of whatever a scanner reads: a portal link, an old QR link, or a bare ID / barcode */
@@ -4585,7 +4593,8 @@ const atOfDate=date=>!date||date===nowISO().slice(0,10)?nowISO():new Date(date+"
 /* Fiscal year runs 1 July – 30 June */
 function fiscalYears(state){ const ys=new Set(); const fy=iso=>{ const d=new Date(iso); return d.getMonth()>=6?d.getFullYear():d.getFullYear()-1; }; ys.add(fy(nowISO())); (state.ledger||[]).forEach(l=>ys.add(fy(l.at))); for(let y=Math.min(...ys);y<Math.max(...ys);y++) ys.add(y); return [...ys].sort((a,b)=>b-a).map(y=>({key:String(y),label:`FY ${y}-${String(y+1).slice(2)}`,from:`${y}-07-01`,to:`${y+1}-06-30`})); }
 const loadedScripts={};
-function loadScript(src){ if(!loadedScripts[src]) loadedScripts[src]=new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src=src; if(SRI[src]){ s.integrity=SRI[src]; s.crossOrigin="anonymous"; } s.onload=ok; s.onerror=()=>{ delete loadedScripts[src]; bad(new Error("Could not load "+src+" — check the internet connection")); }; document.head.appendChild(s); }); return loadedScripts[src]; }
+function loadScript(src){ if(AUD_ON&&src===XLSX_URL) return Promise.reject(new Error("View-only account: exports are not available"));   /* 081: no Excel for an auditor */
+  if(!loadedScripts[src]) loadedScripts[src]=new Promise((ok,bad)=>{ const s=document.createElement("script"); s.src=src; if(SRI[src]){ s.integrity=SRI[src]; s.crossOrigin="anonymous"; } s.onload=ok; s.onerror=()=>{ delete loadedScripts[src]; bad(new Error("Could not load "+src+" — check the internet connection")); }; document.head.appendChild(s); }); return loadedScripts[src]; }
 const JSQR_URL="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js";
 const XLSX_URL="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
 /* Subresource Integrity: the browser refuses a CDN file whose content is not exactly the version checked here */
@@ -4752,6 +4761,7 @@ const hasMark=(c,r)=>fileVals(c,r).some(isMark);
 const backupJson=async state=>JSON.stringify(SB_MODE?await DB.load(true,true):state);
 function openStoredFile(u,name){
   if(isMark(u)){ (window.__akfFile?window.__akfFile(u):Promise.resolve(null)).then(v=>{ if(v&&!isMark(v)) openStoredFile(v,name); else window.__toast&&window.__toast("The file is still loading. Try again in a moment.","bad"); }); return; }
+  audLog("VIEW_ATTACHMENT",(AUD_REC?AUD_REC+" · ":"")+(name||"file"));
   const s=String(u||"");
   if(!/^data:/i.test(s)){ const x=safeUrl(s); if(x!=="about:blank") window.open(x,"_blank","noopener"); else window.__toast&&window.__toast("This file could not be opened.","bad"); return; }
   try{
@@ -5248,6 +5258,8 @@ function CorrectionBox({req,user,readOnly,A}){
   const [why,setWhy]=useState(""); const [restart,setRestart]=useState(false); const [busy,setBusy]=useState(false);
   const [items,setItems]=useState(()=>(req.items||[]).map(i=>({...i}))); const [purpose,setPurpose]=useState(req.purpose||""); const [note,setNote]=useState("");
   const c=req.correction, mine=req.requesterId===user.id, isSuper=user.role==="super";
+  /* 082: the Admin Officer while buying (Quotations, Committee, PO), before a purchase order exists */
+  const buyer=user.role==="admin_officer"&&req.type==="procurement"&&["rfq","committee","po"].includes((nextStage(req)||{}).key)&&!(req.links||{}).po;
   const run=async(fn,args,ok)=>{
     if(!sb){ if(fn==="portal_resubmit"&&A) A.resubmitLocal(args.p_id,args.p_patch,args.p_note); else if(fn==="portal_send_again"&&A) A.sendAgainLocal(args.p_id,args.p_reason,args.p_restart); else window.__toast&&window.__toast("This needs the live database.","bad"); return; }
     setBusy(true); const { data, error } = await sb.rpc(fn,args); setBusy(false);
@@ -5262,9 +5274,9 @@ function CorrectionBox({req,user,readOnly,A}){
       <input class="input" placeholder="What you corrected (optional)" value=${note} onInput=${e=>setNote(e.target.value)}/>
       <div class="row wrap"><button class="btn btn-primary" disabled=${busy||!purpose.trim()} onClick=${()=>run("portal_resubmit",{p_id:req.id,p_patch:{items:clean(),purpose:purpose.trim()},p_note:note.trim()},
         d=>d==="restart"?"Resubmitted: the approvals start again from the first step":"Resubmitted: it continues at the step it was waiting at")}><${Icon} name="check"/>${busy?"Sending…":"Resubmit"}</button></div></div>`}`;
-  if(isSuper&&!readOnly&&req.status==="active"&&req.stage!=="closed") return html`<details class="card no-print" style="box-shadow:none;margin-bottom:10px"><summary style="cursor:pointer;padding:10px 14px;font-weight:700">↩ Send back for correction (Super Admin)</summary>
+  if((isSuper||buyer)&&!readOnly&&req.status==="active"&&req.stage!=="closed") return html`<details class="card no-print" style="box-shadow:none;margin-bottom:10px"><summary style="cursor:pointer;padding:10px 14px;font-weight:700">↩ Send back for correction${isSuper?" (Super Admin)":""}</summary>
     <div class="card-b stack" style="gap:8px"><textarea class="textarea" placeholder="What must be corrected (required), e.g. quantity of rice is wrong" value=${why} onInput=${e=>setWhy(e.target.value)}/>
-      <label class="row" style="gap:8px"><input type="checkbox" checked=${restart} onChange=${e=>setRestart(e.target.checked)}/><span>Restart approvals from the first step after the correction (otherwise it continues at the step it is waiting at now)</span></label>
+      ${isSuper?html`<label class="row" style="gap:8px"><input type="checkbox" checked=${restart} onChange=${e=>setRestart(e.target.checked)}/><span>Restart approvals from the first step after the correction (otherwise it continues at the step it is waiting at now)</span></label>`:html`<div class="xs faint">Use this when the real price is more than the approved amount. If the corrected amount is higher, the approvals start again from the first step; otherwise it comes back to this step.</div>`}
       <div class="row"><button class="btn btn-bad" disabled=${busy||why.trim().length<5} onClick=${()=>run("portal_sendback",{p_id:req.id,p_reason:why.trim(),p_restart:restart},()=>"Sent back to "+req.requester+" for correction")}>${busy?"Sending…":"Send back to "+req.requester}</button></div>
       <div class="xs faint">${req.requester} is notified, nobody can approve it until it is resubmitted, and this is signed in the approval log.</div></div></details>`;
   if(isSuper&&!readOnly&&req.status==="rejected") return html`<details class="card no-print" style="box-shadow:none;margin-bottom:10px"><summary style="cursor:pointer;padding:10px 14px;font-weight:700">↻ Send again for approval (Super Admin)</summary>
@@ -5743,7 +5755,7 @@ function DocModal({id,state,user,A,onClose,openReq}){
       ${req&&html`<div class="tbl-wrap"><table class="tbl" style="min-width:420px"><thead><tr><th>Item</th><th class="r">Qty</th></tr></thead><tbody>${req.items.map(i=>html`<tr><td>${i.name}</td><td class="r num">${i.qty} ${i.uom}</td></tr>`)}</tbody></table></div>`}
       <div class="kv num" style="max-width:380px;margin-left:auto"><dt>Subtotal</dt><dd class="right">${fmt(po.sub)}</dd><dt>Sales tax${po.gst?` (${pctShown(po,"gst")}%)`:""}</dt><dd class="right">${fmt(po.gst)}</dd><dt><b>Total</b></dt><dd class="right"><b>${fmt(po.gross||po.sub+po.gst)}</b></dd><dt>Tax deducted at payment${po.wht?` (${pctShown(po,"wht")}%)`:""}</dt><dd class="right">−${fmt(po.wht)}</dd><dt><b>Net payable</b></dt><dd class="right"><b>${pkr(po.net)}</b></dd></div>
       ${po.ack&&html`<${PoAccepted} ack=${po.ack} vendor=${vendor.name}/>`}
-      <div class="split" style="align-items:center"><div class="signs">${sign(stageEv(req,"po"),"Prepared by","admin_officer")}${sign(stageEv(req,"approved"),"Approved by","president")}${!po.ack&&html`<${SignBox} state=${state} name=${vendor.name} designation="Vendor" label="acknowledged"/>`}</div><${QR} text=${trackUrl(id)} caption=${"Verify · "+id}/></div></div>`; }
+      <div class="split" style="align-items:center"><div class="signs">${sign(stageEv(req,"po"),"Prepared by","admin_officer")}${sign(stageEv(req,"rec_hr"),"Approved by","manager_hr")/* the purchase order carries the Manager Admin & HR, not the request final approver (asked 2026-12-21) */}${!po.ack&&html`<${SignBox} state=${state} name=${vendor.name} designation="Vendor" label="acknowledged"/>`}</div><${QR} text=${trackUrl(id)} caption=${"Verify · "+id}/></div></div>`; }
   else if(rfq){ body=html`<div class="doc">${header(rfq.direct?"Direct purchase quotation":"Request for quotation",`Sent ${fmtDT(rfq.at)}${rfq.direct?"":" · deadline "+fmtDT(rfq.deadline)}`)}<${ComparativeTable} rfq=${rfq} state=${state}/><div><button class="btn btn-soft btn-sm id" onClick=${()=>openReq(rfq.requestId)}>${rfq.requestId}</button></div></div>`; }
   else body=html`<${Empty} title="Document not found">No record matches ${id}.<//>`;
   return html`<${Modal} title="Document" sub=${id} onClose=${onClose} footer=${html`<button class="btn btn-ghost btn-sm" onClick=${printOpenArea}><${Icon} name="print"/>Print / save PDF</button>`}>${body}<//>`;
@@ -6402,9 +6414,26 @@ function StockDocModal({id,state,onClose}){
 /* Reports dashboard. Sections by role: Super Admin / management see all;
    Admin Officer sees Procurement + Vendors & RFQ; Store Officer sees Store.
    Every chart shows values on hover and filters the register below when clicked. */
+/* 080: Reports → Auditor Activity Log. Read from the database, which gives it only to the President and the Manager Admin & HR */
+function AuditorLog(){
+  const [f,setF]=useState({from:"",to:"",rec:""}); const [rows,setRows]=useState(null); const [err,setErr]=useState(""); const [busy,setBusy]=useState(false);
+  const load=async()=>{ setBusy(true); setErr(""); try{ const { data, error } = await sb.rpc("auditor_log_list",{p_from:f.from||null,p_to:f.to||null,p_record:f.rec.trim()}); if(error) throw error; setRows(data||[]); }catch(e){ setRows([]); setErr(errRef(e,"The log could not be read")); } setBusy(false); };
+  useEffect(()=>{ load(); },[]);
+  const LBL={LOGIN:"Signed in",LOGOUT:"Signed out",VIEW_VOUCHER:"Opened a record",VIEW_ATTACHMENT:"Opened a file",DOWNLOAD_PDF:"Printed / saved PDF",SEARCH:"Searched",FAILED_LOGIN:"Failed sign-in"};
+  return html`<${Card} title="Auditor Activity Log" desc=${rows?`${rows.length} entr${rows.length===1?"y":"ies"}${rows.length>=2000?" (the newest 2,000)":""} · cannot be changed or deleted by anyone`:"Loading…"}><div class="stack">
+    <div class="toolbar filters"><${Field} label="From"><input class="input" type="date" value=${f.from} onInput=${e=>setF(x=>({...x,from:e.target.value}))}/><//><${Field} label="To"><input class="input" type="date" value=${f.to} onInput=${e=>setF(x=>({...x,to:e.target.value}))}/><//>
+      <${Field} label="Voucher / record no."><input class="input" value=${f.rec} maxlength="60" placeholder="AKF-MR-2026-0014" onInput=${e=>setF(x=>({...x,rec:e.target.value}))} onKeyDown=${e=>{ if(e.key==="Enter") load(); }}/><//>
+      <button class="btn btn-primary btn-sm" style="align-self:end" disabled=${busy} onClick=${load}><${Icon} name="refresh"/>${busy?"Loading…":"Show"}</button></div>
+    ${err&&html`<div class="notice notice-warn"><${Icon} name="alert"/><span>${err}</span></div>`}
+    ${rows&&!rows.length&&!err&&html`<div class="sm muted">No auditor activity in this period.</div>`}
+    ${rows&&rows.length>0&&html`<div class="tbl-wrap"><table class="tbl" style="min-width:820px"><thead><tr><th>Date and time</th><th>Auditor</th><th>Action</th><th>Record</th><th>IP address</th><th>Device / browser</th></tr></thead><tbody>
+      ${rows.map(x=>html`<tr><td class="sm nowrap">${fmtDT(x.date_time)}</td><td class="sm">${x.username}</td><td><b class="sm">${LBL[x.action]||x.action}</b><div class="xs faint">${x.action}</div></td><td class="sm">${x.record_id||"—"}</td><td class="sm nowrap">${x.ip_address||"—"}</td><td class="xs muted" style="max-width:280px">${x.device||"—"}</td></tr>`)}
+    </tbody></table></div>`}</div><//>`;
+}
 function Reports({state,user,A,openReq,openDoc}){
   const r=user.role, readOnly=READ_ONLY_ROLES.includes(r), mark=canMarkKeep(user)&&!!A;
   const sections=r==="admin_officer"?[["proc","Procurement"],["vend","Vendors & RFQ"],["store","Store"]]:r==="store_officer"?[["store","Store"]]:[["proc","Procurement"],["vend","Vendors & RFQ"],["store","Store"]];
+  if(SB_MODE&&["president","manager_hr"].includes(r)) sections.push(["aud","Auditor Activity Log"]);   // 080: only these two roles (the database refuses everyone else)
   const [sec,setSec]=useState(sections[0][0]);
   const blankF={from:"",to:"",dept:"all",status:"all",vendor:"all",cat:"all",store:"all",month:"",docType:"all"};
   const [f,setF]=useState(blankF); const set=(k,v)=>setF(x=>({...x,[k]:x[k]===v?blankF[k]:v}));
@@ -6457,9 +6486,10 @@ function Reports({state,user,A,openReq,openDoc}){
   const dlXLSX=async()=>{ try{ await loadScript(XLSX_URL); const t=table(); const ws=XLSX.utils.aoa_to_sheet([t.head,...t.rows]); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,t.name); XLSX.writeFile(wb,`AKF-${t.name}-report-${nowISO().slice(0,10)}.xlsx`); }catch(e){ window.__toast&&window.__toast(e.message,"bad"); } };
   const active=Object.entries(f).filter(([k,v])=>v&&v!=="all");
   const sel=(k,opts,all)=>html`<select class="select" value=${f[k]} onChange=${e=>setF(x=>({...x,[k]:e.target.value}))}><option value="all">${all}</option>${opts.map(([v,l])=>html`<option value=${v}>${l}</option>`)}</select>`;
+  if(sec==="aud") return html`<div class="stack page-body" style="gap:16px"><div class="row between wrap"><div class="seg">${sections.map(([k,l])=>html`<button class=${sec===k?"active":""} onClick=${()=>setSec(k)}>${l}</button>`)}</div></div><${AuditorLog}/></div>`;
   return html`<div class="stack page-body" style="gap:16px">
     <div class="row between wrap"><div class="seg">${sections.map(([k,l])=>html`<button class=${sec===k?"active":""} onClick=${()=>setSec(k)}>${l}</button>`)}</div>
-      <div class="row wrap"><button class="btn btn-ghost" onClick=${dlXLSX}><${Icon} name="download"/>Excel</button><button class="btn btn-ghost" onClick=${dlCSV}><${Icon} name="download"/>CSV</button><button class="btn btn-ghost" onClick=${printOpenArea}><${Icon} name="print"/>Print report</button></div></div>
+      <div class="row wrap">${!user.auditor&&html`<button class="btn btn-ghost" onClick=${dlXLSX}><${Icon} name="download"/>Excel</button><button class="btn btn-ghost" onClick=${dlCSV}><${Icon} name="download"/>CSV</button>`}<button class="btn btn-ghost" onClick=${printOpenArea}><${Icon} name="print"/>Print report</button></div></div>
     <div class="card"><div class="card-b"><div class="toolbar filters">
       <${Field} label="From"><input class="input" type="date" value=${f.from} onInput=${e=>setF(x=>({...x,from:e.target.value}))}/><//><${Field} label="To"><input class="input" type="date" value=${f.to} onInput=${e=>setF(x=>({...x,to:e.target.value}))}/><//>
       ${sec!=="store"&&html`<${Field} label="Department">${sel("dept",depts.map(d=>[d,d]),"All departments")}<//><${Field} label="Status">${sel("status",[["Completed","Completed"],["In progress","In progress"],["Rejected / cancelled","Rejected / cancelled"]],"All statuses")}<//>`}
@@ -7086,7 +7116,7 @@ function App(){
   const toast=(msg,tone="",ms=3200)=>{ const id=uid(); setToasts(t=>[...t.slice(-2),{id,msg,tone}]); setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),ms); };
   window.__toast=toast;
   const commit=fn=>{ const prev=stateRef.current; const d=JSON.parse(JSON.stringify(prev)); fn(d); stateRef.current=d; setState(d);
-    if(SB_MODE){ saving.current=saving.current.then(()=>DB.save(prev,d)).catch(async e=>{ toast(errRef(e,"Not saved. Check the internet and try again. The screen now shows what is really saved"),"bad",12000); try{ const fresh=await DB.load(true); stateRef.current=fresh; setState(fresh); }catch(x){} }); } else saveState(d); };
+    if(SB_MODE){ saving.current=saving.current.then(()=>DB.save(prev,d)).catch(async e=>{ toast(errRef(e,e&&["42501","P0001","23514","22023"].includes(e.code)?"Not saved. The screen now shows what is really saved":"Not saved. Check the internet and try again. The screen now shows what is really saved"),"bad",12000); try{ const fresh=await DB.load(true); stateRef.current=fresh; setState(fresh); }catch(x){} }); } else saveState(d); };
 
   /* in-kind donations waiting in Donor Management (Store portal, live only): polled for people who may act in the Store */
   const dqUser=donorGoodsOn()&&authUser&&state?profileFor(state,authUser):null;
@@ -7102,9 +7132,11 @@ function App(){
   if(SB_MODE){ if(authUser){ user=profileFor(state,authUser); if(!user&&state.users.length===0&&state.authLoaded){ /* first ever login on an empty portal becomes Super Admin */ const email=(authUser.email||"").toLowerCase(); user={id:authUser.id,name:email.split("@")[0].replace(/[._]/g," ").replace(/\b\w/g,c=>c.toUpperCase()),username:email.split("@")[0],email,role:"super",designation:"System Administrator",dept:"IT",active:true}; const u=user; setTimeout(()=>commit(d=>{ if(!d.users.length) d.users.push(u); }),0); } if(user&&!user.active) user=null; } }
   else user=state.users.find(u=>u.id===sessionId&&u.active)||null;
   /* pages: the Super Admin may give a person their own set (users → Access); otherwise the role's set */
+  /* 079: an auditor (view only, flag set by the database) sees the records to audit and nothing else, whatever pages were ticked */
   const gridHas=t=>PORTAL==="tasks"&&t==="tasks"?(grid||[]).some(k=>k!=="tasksettings"):(grid||[]).includes(t);
   const allowedTabs=!user?[]:PORTAL_TABS.filter(t=>SB_MODE?gridHas(t):(Array.isArray(user.tabs)&&user.tabs.length?user.tabs:(ROLE_TABS[user.role]||["tasks"])).concat(user.role==="super"?["tasksettings"]:[]).includes(t));
-  const tabs=TABS.filter(t=>allowedTabs.includes(t.id));
+  useEffect(()=>{ if(user&&user.auditor) document.documentElement.dataset.desk="off"; },[user&&user.auditor]);   // no sticky note: an auditor can save nothing
+  const tabs=TABS.filter(t=>allowedTabs.includes(t.id)&&(!user||!user.auditor||AUDITOR_TABS.includes(t.id)));
   const activeTab=tab&&tabs.some(t=>t.id===tab)?tab:(tabs[0]||{}).id;
   /* old finished items: fetched once, when a page needs history (or "Show older records" / a search finds nothing) */
   const olderP=useRef(null);
@@ -7128,10 +7160,16 @@ function App(){
     const k=c+"/"+id; return hyd.current[k]||(hyd.current[k]=(async()=>{ try{ await saving.current; const d=await DB.row(c,id);
         if(d){ if(c==="requests") migrateRequest(d); const st=stateRef.current; const next={...st,[c]:st[c].map(x=>x&&x.id===id?d:x)}; if(c==="rfqs") normalizeVendorQuotes(next); stateRef.current=next; setState(next); } }
       catch(e){ console.warn("[files]",e&&e.message); } finally{ delete hyd.current[k]; } })()); };
-  const hydrateDoc=id=>{ const st=stateRef.current; const r=(st.requests||[]).find(x=>x&&x.id===id); if(r){ hydrate("requests",id); if(r.links&&r.links.rfq) hydrate("rfqs",r.links.rfq); } else if((st.rfqs||[]).some(x=>x&&x.id===id)) hydrate("rfqs",id); };
+  const hydrateDoc=id=>{ AUD_REC=String(id||""); audLog("VIEW_VOUCHER",id); const st=stateRef.current; const r=(st.requests||[]).find(x=>x&&x.id===id); if(r){ hydrate("requests",id); if(r.links&&r.links.rfq) hydrate("rfqs",r.links.rfq); } else if((st.rfqs||[]).some(x=>x&&x.id===id)) hydrate("rfqs",id); };
   window.__akfFile=async mark=>{ for(const c of ["requests","rfqs"]){ const row=(stateRef.current[c]||[]).find(x=>x&&fileVals(c,x).includes(mark)); if(!row) continue;
       const i=fileVals(c,row).indexOf(mark); await hydrate(c,row.id); const now=(stateRef.current[c]||[]).find(x=>x&&x.id===row.id); return now?fileVals(c,now)[i]:null; } return null; };
   const openReq=id=>{ hydrateDoc(id); setModal({kind:"req",id}); };
+  useEffect(()=>{ AUD_ON=!!(user&&user.auditor); if(!AUD_ON) return;   // every search box: the words are recorded when the person leaves the box or presses Enter
+    const on=e=>{ const t=e.target; if(t&&t.matches&&t.matches('input[type="search"],input[placeholder^="Search"],input[aria-label^="Search"]')&&String(t.value||"").trim()) audLog("SEARCH",t.value.trim()); };
+    /* 081: export, import and backup buttons are taken off the screen for an auditor (their actions are refused as well) */
+    const hide=()=>document.querySelectorAll("button,a.btn").forEach(b=>{ if(/^\s*(Excel|CSV|Export|Import|Backup|Restore|Download (Excel|CSV|all|backup|template)|Print report|Print list|Add signature)/i.test(b.textContent||"")) b.style.display="none"; });
+    const mo=new MutationObserver(hide); mo.observe(document.body,{childList:true,subtree:true}); hide();
+    document.addEventListener("change",on,true); return ()=>{ mo.disconnect(); document.removeEventListener("change",on,true); }; },[user&&user.auditor]);
   const openDoc=(id,kind)=>{ if(/^AKF-(MR|SR)-/.test(id)) return openReq(id); hydrateDoc(id); if(kind==="stock"||/^AKF-ISB-/.test(id)) { setModal({kind:"stock",id}); return; } setModal({kind:"doc",id}); };
 
   if(!user&&EMBED_TASK) tellHome("fail");
@@ -8976,7 +9014,7 @@ function VendorPO({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-12-20 procurement";
+const BUILD="2026-12-24 procurement";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));

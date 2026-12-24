@@ -101,7 +101,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
       const { data: p } = await sb.from("core_profiles").select("is_super").eq("id", u.id).maybeSingle(); if (!p || !p.is_super) return;
     }
     const ROLES = [["super", "Super Admin (back to myself)"], ["hod", "HOD"], ["director", "Department Director"], ["finance", "Finance"], ["finance_hod", "Finance + HOD"], ["manager_hr", "Manager Admin & HR"],
-      ["regional_manager", "Regional Manager"], ["president", "President"], ["gen_sec", "General Secretary"], ["admin_officer", "Admin Officer"], ["store_officer", "Store Officer"],
+      ["regional_manager", "Regional Manager"], ["president", "President"], ["gen_sec", "General Secretary"], ["auditor", "Auditor (view only)"], ["admin_officer", "Admin Officer"], ["store_officer", "Store Officer"],
       ["store_transport_officer", "Store & Transport Officer"], ["transport_officer", "Transport Officer"], ["driver", "Driver"], ["ambulance_driver", "Ambulance Driver"], ["front_desk", "Front Desk Officer"], ["staff", "Staff"]];
     const sel = document.createElement("select"); sel.setAttribute("aria-label", "Switch role");
     sel.style.cssText = "margin-left:10px;padding:2px 6px;border:0;border-radius:6px;font:700 12px system-ui,sans-serif;color:#7c2d12;background:#fff;max-width:60vw";
@@ -320,7 +320,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   window.AKF_DESK = { turnOn: () => turnOn(), isOn: () => "Notification" in window && Notification.permission === "granted",
     portals: () => portalsOnce().then(d => d || []),   // for the Jazba rail on portals
     /* Sign out from the top strip, for a portal with no sign-out button of its own: this device only, then the main page */
-    signOut: async () => { if (window.AKF_DRAFT) AKF_DRAFT.clear(); try { sessionStorage.removeItem("akf-sigs"); } catch (e) {} await sb.auth.signOut({ scope: "local" }).catch(() => {}); location.href = BASE; },
+    signOut: async () => { if (window.AKF_DRAFT) AKF_DRAFT.clear(); try { sessionStorage.removeItem("akf-sigs"); } catch (e) {} try { await sb.rpc("auditor_log", { p_action: "LOGOUT" }); } catch (e) {} await sb.auth.signOut({ scope: "local" }).catch(() => {}); location.href = BASE; },
     /* one signature per person for every portal (027_one_signature.sql): e-mail → picture, read once per page */
     /* 078: the pictures (about 1 MB) are kept for this browser session and fetched again only when the stamp says one changed */
     signatures: () => sigP || (sigP = (async () => {
