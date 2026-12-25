@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by erp/tools/build-assistance.js (and again by tools/csp-hash.js on deploy) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-J6cZYrxnPK4RS4CQN/iuUqp1lbesAy/25HbQNTPJQks='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-q2e+YJ+PCC1lCCeB+UtT4LJF0uYPQwZsf+oO1Uwnc6c='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>(function(){var ok=window.self===window.top;if(!ok&&window.parent===window.top&&/[?&]embed=task(&|$)/.test(location.search)){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
 <meta name="robots" content="noindex, nofollow">
@@ -1682,7 +1682,7 @@ function field(path, label, o = {}) {
   const lab = `<label for="${id}"><span>${label}${o.req ? '<span class="req" aria-hidden="true">*</span>' : ""}</span>${o.ur ? `<span class="as-ur">${o.ur}</span>` : ""}</label>`;
   const common = `id="${id}" name="${path}" ${o.req ? "required" : ""} ${o.attrs || ""}`;
   let input;
-  if (o.type === "select") input = `<select class="select" ${common}><option value="">Select…</option>${o.options.map(x => `<option ${x === vs ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
+  if (o.type === "select") input = `<select class="select" ${common}${o.other ? ` data-other="${o.other}" data-val="${esc(vs)}"` : ""}><option value="">Select…</option>${o.options.map(x => `<option ${x === vs ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`;
   else if (o.type === "textarea") input = `<textarea class="textarea" ${common} placeholder="${esc(o.ph || "")}">${esc(vs)}</textarea>`;
   else if (o.prefix) input = `<div class="as-prefix"><span>${o.prefix}</span><input class="input" ${common} type="${o.type || "text"}" value="${esc(vs)}" placeholder="${esc(o.ph || "")}"></div>`;
   else input = `<input class="input" ${common} type="${o.type || "text"}" value="${esc(vs)}" placeholder="${esc(o.ph || "")}">`;
@@ -1716,8 +1716,8 @@ function viewNew() {
         ${field("applicant.guardian", "Father / husband name", { req: true, ur: "والد / شوہر کا نام", attrs: 'maxlength="120"' })}
         ${field("applicant.age", "Age", { req: true, ur: "عمر", type: "number", attrs: 'min="0" max="120"' })}
         ${field("applicant.cnic", "CNIC number", { req: true, ur: "شناختی کارڈ نمبر", ph: "00000-0000000-0", attrs: 'inputmode="numeric" maxlength="15" data-mask="cnic" autocomplete="off"', msg: "Enter a 13-digit CNIC" })}
-        ${field("applicant.marital", "Marital status", { type: "select", ur: "ازدواجی حیثیت", options: MARITAL })}
-        ${field("applicant.education", "Education", { type: "select", ur: "تعلیم", options: EDUCATION })}
+        ${field("applicant.marital", "Marital status", { type: "select", ur: "ازدواجی حیثیت", options: MARITAL, other: "assist.marital" })}
+        ${field("applicant.education", "Education", { type: "select", ur: "تعلیم", options: EDUCATION, other: "assist.education" })}
       </div>
       <div class="as-fgrid as-c4" style="margin-top:16px">
         ${field("household.members", "Household members", { req: true, type: "number", ur: "گھر میں افراد کی تعداد", attrs: 'min="1" max="50"' })}
@@ -1730,7 +1730,7 @@ function viewNew() {
         ${field("applicant.phone", "Mobile number", { ph: "0300-0000000", help: "Optional. Used for the messages to the applicant.", attrs: 'inputmode="tel" maxlength="12" data-mask="phone" autocomplete="off"', msg: "Enter an 11-digit mobile number" })}
       </div>
       <div class="as-fgrid as-c2" style="margin-top:16px">
-        ${field("applicant.zone", "Zone", { req: true, type: "select", options: ZONES })}
+        ${field("applicant.zone", "Zone", { req: true, type: "select", options: ZONES, other: "assist.zone" })}
         ${field("applicant.uc", "UC number", { ph: "For example 12", help: "Optional. UC numbers saved before are suggested as you type.", attrs: 'maxlength="20" list="ucList" autocomplete="off"' })}
         <datalist id="ucList">${ucOptions().map(u => `<option value="${esc(u)}"></option>`).join("")}</datalist>
       </div>

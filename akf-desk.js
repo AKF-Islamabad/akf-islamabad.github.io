@@ -160,6 +160,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     for (const l in others) { const id = "akf-oth-" + l; let d = document.getElementById(id);
       if (!d) { d = document.createElement("datalist"); d.id = id; document.body.append(d); }
       d.replaceChildren(...others[l].map(v => { const o = document.createElement("option"); o.value = v; return o; })); }
+    otherPass();
   }
   async function loadOther() {
     const { data: r, error } = await sb.from("core_other_values").select("list,value").order("value").limit(5000);
@@ -170,6 +171,65 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     add(l, v) { v = String(v || "").trim().replace(/\s+/g, " "); if (!otherOk(v) || (others[l] || []).some(x => x.toLowerCase() === v.toLowerCase())) return;
       (others[l] = others[l] || []).push(v); paintOther(); sb.rpc("core_other_add", { p_list: l, p_value: v }).then(() => {}, () => {}); } };
   document.addEventListener("change", e => { const t = e.target; if (t && t.tagName === "INPUT" && t.dataset.other) window.AKF_OTHER.add(t.dataset.other, t.value); });
+
+  /* ---------- "Other…" on dropdowns (asked 2026-12-25) ----------
+     A dropdown marked data-other="portal.list" gets the saved words of that list and a last choice "Other…".
+     Choosing it opens a text box under the dropdown. What is typed becomes the chosen value, is saved (055) and is in
+     that dropdown for everyone from then on. data-val="current value" makes a saved word that is not in the page's own
+     list still show as chosen. Only dropdowns of words are marked: a dropdown that picks a record (a person, a vendor,
+     an item), a filter, or a choice the rules depend on (role, status, urgency) cannot take typed text. */
+  const isOther = s => !!(s.selectedOptions[0] && s.selectedOptions[0].dataset.akfOther);
+  function otherFill(s) {
+    if (s.multiple) return;
+    let last = s.querySelector("option[data-akf-other]");
+    if (!last) { last = new Option("Other… (type a new one)", ""); last.dataset.akfOther = "1"; s.append(last); }
+    const have = new Set([...s.options].filter(o => o !== last).map(o => o.value.toLowerCase()));
+    const add = v => { if (!v || have.has(v.toLowerCase())) return; have.add(v.toLowerCase()); s.insertBefore(new Option(v, v), last); };
+    (others[s.dataset.other] || []).forEach(add);
+    [...s.options].forEach(o => { if (o !== last && /^others?$/i.test(o.value.trim()) && !o.selected && !o.hidden) { o.hidden = true; o.disabled = true; } });   // the page's own plain "Other" gives way to "Other…"
+    const cur = s.dataset.val;
+    if (cur != null && cur !== s._akfVal) { s._akfVal = cur; if (cur !== "") { add(cur); if (s.value !== cur) s.value = cur; } }   // once per value: never undo the person's own choice
+    if (last !== s.lastElementChild) s.append(last);
+  }
+  let otherQueued = false;
+  function otherPass() { if (otherQueued) return; otherQueued = true;
+    Promise.resolve().then(() => { otherQueued = false; document.querySelectorAll("select[data-other]").forEach(otherFill);
+      document.querySelectorAll(".akf-other-box").forEach(b => { if (!b._sel || !b._sel.isConnected) b.remove(); }); }); }
+  function otherClose(s) { const b = s._akfBox; if (b) { b.remove(); s._akfBox = null; } }
+  function otherOpen(s) {
+    if (s._akfBox && s._akfBox.isConnected) { s._akfBox.querySelector("input").focus(); return; }
+    const box = document.createElement("div"), inp = document.createElement("input"), ok = document.createElement("button"), no = document.createElement("button"), msg = document.createElement("div");
+    box.className = "akf-other-box"; box._sel = s; s._akfBox = box;
+    Object.assign(box.style, { display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "6px", alignItems: "center" });
+    inp.type = "text"; inp.maxLength = 60; inp.placeholder = "Type the new option"; inp.setAttribute("aria-label", "New option for this list"); inp.autocomplete = "off";
+    Object.assign(inp.style, { flex: "1 1 160px", minWidth: "140px", padding: "8px 10px", border: "1px solid #9aa7b8", borderRadius: "8px", font: "inherit", background: "#fff", color: "#111" });
+    ok.type = no.type = "button"; ok.textContent = "Add"; no.textContent = "Cancel";
+    [ok, no].forEach(b => Object.assign(b.style, { padding: "8px 12px", border: "1px solid #9aa7b8", borderRadius: "8px", font: "inherit", cursor: "pointer", background: b === ok ? "#0b5fa5" : "#fff", color: b === ok ? "#fff" : "#111" }));
+    Object.assign(msg.style, { flexBasis: "100%", fontSize: "12px", color: "#b42318" }); msg.setAttribute("role", "alert");
+    box.append(inp, ok, no, msg); s.insertAdjacentElement("afterend", box);
+    const back = () => { if (isOther(s)) s.value = s._akfPrev != null ? s._akfPrev : ""; };
+    const cancel = () => { back(); otherClose(s); };
+    const commit = () => {
+      const v = inp.value.trim().replace(/\s+/g, " ");
+      if (!v) { cancel(); return; }
+      if (!otherOk(v)) { back(); msg.textContent = "Write 2 to 60 letters. Phone numbers, CNIC numbers and e-mail addresses are not kept in a list."; return; }
+      const last = s.querySelector("option[data-akf-other]"), hit = [...s.options].find(o => o !== last && o.value.toLowerCase() === v.toLowerCase());
+      const val = hit ? hit.value : v; if (!hit) s.insertBefore(new Option(v, v), last);
+      window.AKF_OTHER.add(s.dataset.other, val); s.value = val; s._akfPrev = val;
+      box.style.visibility = "hidden"; setTimeout(() => otherClose(s), 400);   // the layout stays still while a click on Save lands
+      s.dispatchEvent(new Event("input", { bubbles: true })); s.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    ok.addEventListener("click", commit); no.addEventListener("click", cancel);
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); commit(); } else if (e.key === "Escape") { e.stopPropagation(); cancel(); } });
+    box.addEventListener("focusout", e => { if (box.contains(e.relatedTarget) || box.style.visibility === "hidden") return; if (inp.value.trim()) commit(); else cancel(); });
+    inp.focus();
+  }
+  ["focusin", "pointerdown"].forEach(t => document.addEventListener(t, e => { const s = e.target; if (s && s.tagName === "SELECT" && s.dataset.other && !isOther(s)) s._akfPrev = s.value; }, true));
+  ["input", "change"].forEach(t => document.addEventListener(t, e => { const s = e.target; if (!s || s.tagName !== "SELECT" || !s.dataset.other) return;
+    if (!isOther(s)) { if (t === "change") { s._akfPrev = s.value; if (s._akfBox && s._akfBox.style.visibility !== "hidden") otherClose(s); } return; }
+    e.stopImmediatePropagation(); if (t === "change") otherOpen(s); }, true));   // the page never sees "Other…" itself, only the typed word
+  new MutationObserver(otherPass).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-val", "data-other"] });
+  otherPass();
 
   /* ---------- install as an app (needed for notifications on iPhone) ---------- */
   [["manifest", "manifest.webmanifest"], ["apple-touch-icon", "icon.jpg"]].forEach(([rel, f]) => {

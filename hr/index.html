@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by erp/tools/build-hr.js (and again by tools/csp-hash.js on deploy) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-wqjiRI9a6VEhuT+6Loj0WC7MuCPR5Z2wuIqwou5httg='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-8mJeUwYtEotwVfRLNuGVr9NWSfTC0fiOPUsJm3DvCgE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
 <style id="no-frame">html{display:none!important}</style>
 <script>(function(){var ok=window.self===window.top;if(!ok&&window.parent===window.top&&/[?&]embed=task(&|$)/.test(location.search)){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
 <meta name="robots" content="noindex, nofollow">
@@ -2423,7 +2423,7 @@ async function docsBlock(p, edit) {
     el("button", { class: "btn btn-outline btn-sm", type: "button", text: "Download", onclick: () => openDoc(d) }),
     edit ? el("button", { class: "btn btn-ghost btn-sm", type: "button", text: "Remove", onclick: async () => { if (!confirm("Remove " + d.title + "?")) return; try { const pth = await rpc("hr_doc_remove", { p_id: d.id }, "Not removed"); if (pth) await SB.storage.from("hr-docs").remove([pth]); again(); } catch (e) { toast(e.message, true); } } }) : null)) : [empty("No documents yet.")]));
   if (edit) {
-    const f = el("input", { class: "input", type: "file", accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg" }), kind = el("select", { class: "select" }, DOC_KINDS.map(k => el("option", { value: k, text: k }))),
+    const f = el("input", { class: "input", type: "file", accept: ".pdf,.doc,.docx,.png,.jpg,.jpeg" }), kind = el("select", { class: "select", "data-other": "hr.dockind" }, DOC_KINDS.map(k => el("option", { value: k, text: k }))),
       ti = el("input", { class: "input", maxlength: 150, placeholder: "Title" }), ex = el("input", { class: "input", type: "date", min: today() }), up = el("button", { class: "btn btn-primary btn-sm", type: "button", text: "Upload" });
     up.addEventListener("click", async () => {
       let file = f.files && f.files[0]; if (!file) return toast("Choose a file", true);

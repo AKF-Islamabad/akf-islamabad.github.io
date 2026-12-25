@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Donor Management — one of the Alkhidmat Foundation Islamabad portals. Built by erp/tools/build-donor.js from erp/src/donor-app.html.
      Scripts allowed: this page's own (by hash, refreshed by tools/csp-hash.js on deploy), config.js, ../akf-gate.js and pinned supabase-js. Data only to Supabase. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-KzLOrVww/sS3ioe8hDGfS1eErQaW/H7QSxg99Xg6AZ8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-yJWFsQdVUvQBd+KRoo5dJIz4MCdhyfy5sNzMFmoWIZw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
@@ -2545,7 +2545,7 @@ function donorForm(existing, prefill = {}) {
     body: `<form id="f-donor" novalidate autocomplete="off">
       <div class="grid-3">
         <div class="field"><label for="fd-type">Donor type</label><select class="select" id="fd-type" name="type">${opt(['Individual', 'Organization'], d.type)}</select></div>
-        <div class="field"><label for="fd-title">Title (Mr. / Mrs. / Ms.)</label><select class="select" id="fd-title" name="title">${opt(TITLES_NAME, d.title || (isOrg ? 'M/s' : 'Mr.'))}</select></div>
+        <div class="field"><label for="fd-title">Title (Mr. / Mrs. / Ms.)</label><select data-other="donor.title" data-val="${esc(d.title || '')}" class="select" id="fd-title" name="title">${opt(TITLES_NAME, d.title || (isOrg ? 'M/s' : 'Mr.'))}</select></div>
         <div class="field span-2" style="grid-column:1/-1"><label for="fd-name"><span data-org-lbl>${isOrg ? 'Organisation name' : 'Full name (as on CNIC)'}</span> <span class="req">*</span></label><input class="input" id="fd-name" name="name" maxlength="100" value="${esc(d.name)}" autofocus><div class="err" data-err="name"></div></div>
       </div>
       <div class="grid-2">
@@ -2556,7 +2556,7 @@ function donorForm(existing, prefill = {}) {
         <div class="field"><label for="fd-email">Email</label><input class="input" id="fd-email" name="email" type="email" maxlength="120" value="${esc(d.email)}"><div class="err" data-err="email"></div></div>
         <div class="field"><label for="fd-city">City <span class="req">*</span></label><input class="input" id="fd-city" name="city" list="city-list" maxlength="60" value="${esc(d.city)}"><datalist id="city-list">${CITIES.map(c => `<option value="${esc(c)}">`).join('')}</datalist><div class="err" data-err="city"></div></div>
         <div class="field"><label for="fd-address">Address</label><input class="input" id="fd-address" name="address" maxlength="200" value="${esc(d.address)}"></div>
-        <div class="field"><label for="fd-pref">Preferred giving category</label><select class="select" id="fd-pref" name="preferred">${opt(CATEGORIES, d.preferred)}</select></div>
+        <div class="field"><label for="fd-pref">Preferred giving category</label><select data-other="donor.fund" data-val="${esc(d.preferred || '')}" class="select" id="fd-pref" name="preferred">${opt(CATEGORIES, d.preferred)}</select></div>
         <div class="field"><label for="fd-channel">Preferred contact channel</label><select class="select" id="fd-channel" name="channel">${opt(CHANNELS, d.channel)}</select></div>
         <div class="field"><label for="fd-status">Status</label><select class="select" id="fd-status" name="status">${opt(['Active', 'Inactive'], d.status)}</select></div>
         ${can('donor.assign') ? `<div class="field"><label for="fd-owner">Assigned RMO</label><select class="select" id="fd-owner" name="owner"><option value="">Not assigned</option>${rmdOfficers().map(u => `<option value="${esc(u.email)}" ${u.email === ownerOf(d) ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></div>` : ''}
@@ -2989,6 +2989,9 @@ async function remindInstallment(pid, n) {
 const MSG_TYPES = { ack: 'Acknowledgement (request received)', thanks: 'Thank-you + official receipt', reminder: 'Installment reminder', correction: 'Corrected receipt' };
 const intlPhone = s => '92' + normPhone(s).slice(1);
 const canSendReceipt = () => can('donation.create') || can('donation.verify');
+/* the receipt is the donor's own paper: whoever makes or verifies receipts sees, prints and sends it in full (asked 2026-12-25).
+   Other roles (Store, Regional Manager, President, Board) still get the masked office view. Lists stay masked as before. */
+const receiptMask = () => !(showPII() || canSendReceipt());
 /* money is verified by Finance, in-kind goods by the Store Officer (who also records them in the store) */
 /* the part still open decides who verifies next: Finance for money, Store Officer for goods */
 const verifyPerm = x => needsMoneyCheck(x) && can('donation.verify') ? 'donation.verify' : needsGoodsCheck(x) ? 'inkind.verify' : 'donation.verify';
@@ -3225,8 +3228,8 @@ VIEWS.new = {
           <button type="button" class="btn btn-ghost btn-sm" id="ln-add">${ic('plus')}Add another line</button></section>
         <section class="card nr-sec ik-only" id="ik-sec"><div class="sec-h"><span class="num">3</span><div><h3>Goods received</h3><p>Where the items were received and how their value was worked out. The Store Officer counts the goods, records them in the store register and verifies the receipt. Finance does not verify in-kind.</p></div></div>
           <div class="grid-3">
-            <div class="field"><label for="ik-cond">Condition <span class="req">*</span></label><select class="select" id="ik-cond" name="ikCond">${opt(IK_CONDITIONS, pf.ikCond || IK_CONDITIONS[0])}</select></div>
-            <div class="field"><label for="ik-val">How the value was set <span class="req">*</span></label><select class="select" id="ik-val" name="ikVal">${opt(IK_VALUATION, pf.ikVal || IK_VALUATION[0])}</select></div>
+            <div class="field"><label for="ik-cond">Condition <span class="req">*</span></label><select data-other="donor.condition" data-val="${esc(pf.ikCond || '')}" class="select" id="ik-cond" name="ikCond">${opt(IK_CONDITIONS, pf.ikCond || IK_CONDITIONS[0])}</select></div>
+            <div class="field"><label for="ik-val">How the value was set <span class="req">*</span></label><select data-other="donor.valuation" data-val="${esc(pf.ikVal || '')}" class="select" id="ik-val" name="ikVal">${opt(IK_VALUATION, pf.ikVal || IK_VALUATION[0])}</select></div>
             <div class="field"><label for="ik-at">Received at / store <span class="req">*</span></label><input class="input" id="ik-at" name="ikAt" list="ik-stores" maxlength="80" value="${esc(pf.ikAt || IK_STORES[0])}"><datalist id="ik-stores">${IK_STORES.map(s => `<option value="${esc(s)}">`).join('')}</datalist><div class="err" data-err="ikAt"></div></div>
             <div class="field"><label for="ik-grn">Store receipt / GRN no.</label><input class="input mono" id="ik-grn" name="ikGrn" maxlength="30" placeholder="Optional" value="${esc(pf.ikGrn || '')}"><div class="err" data-err="ikGrn"></div></div>
             <div class="field"><label for="ik-inv">Donor's invoice / bill no.</label><input class="input mono" id="ik-inv" name="ikInv" maxlength="30" placeholder="Optional" value="${esc(pf.ikInv || '')}"></div>
@@ -3324,7 +3327,7 @@ function bindNewReceipt() {
         <div id="nd-dup"></div>
         <div class="grid-3">
           <div class="field"><label for="nd-type">Donor type</label><select class="select" id="nd-type" name="ndType"><option>Individual</option><option>Organization</option></select></div>
-          <div class="field"><label for="nd-title">Title</label><select class="select" id="nd-title" name="ndTitle">${TITLES_NAME.map(v => `<option>${v}</option>`).join('')}</select></div>
+          <div class="field"><label for="nd-title">Title</label><select data-other="donor.title" data-val="${esc('')}" class="select" id="nd-title" name="ndTitle">${TITLES_NAME.map(v => `<option>${v}</option>`).join('')}</select></div>
           <div class="field"><label for="nd-name">Full name (as on CNIC) <span class="req">*</span></label><input class="input" id="nd-name" name="ndName" maxlength="100"><div class="err" data-err="ndName"></div></div>
           <div class="field"><label for="nd-father" id="nd-father-l">Father / husband name</label><input class="input" id="nd-father" name="ndFather" maxlength="100"></div>
           <div class="field"><label for="nd-cnic" id="nd-cnic-l">CNIC (optional)</label><input class="input mono" id="nd-cnic" name="ndCnic" inputmode="numeric" maxlength="20" placeholder="35202-1234567-8"><div class="err" data-err="ndCnic"></div></div>
@@ -3393,7 +3396,7 @@ function bindNewReceipt() {
     row.innerHTML = `<span class="ln-no"></span>
       <div class="ln-cell"><select class="select ln-cat" aria-label="Fund type">${optCat(l.category || (donor && donor.preferred) || 'Zakat')}</select><input class="input ln-cat-o ${l.category === 'Other' ? '' : 'hidden'}" maxlength="40" data-other="donor.fund" list="akf-oth-donor.fund" placeholder="Specify fund type" value="${esc(l.categoryOther || '')}"></div>
       <div class="ln-cell"><select class="select ln-prog" aria-label="Programme">${groupedOptions(PROGRAM_GROUPS, l.program || GENERAL)}</select><input class="input ln-prog-o ${l.program === PROG_OTHER ? '' : 'hidden'}" maxlength="60" data-other="donor.purpose" list="akf-oth-donor.purpose" placeholder="Specify the purpose" value="${esc(l.programOther || '')}"></div>
-      <div class="ln-cell ln-dcell"><select class="select ln-kind mix-only" aria-label="Money or goods"><option value="money">Money</option><option value="inkind" ${l.kind === 'inkind' ? 'selected' : ''}>Goods (in-kind)</option></select><input class="input ln-det" maxlength="60" placeholder="${isIK() ? 'e.g. blankets, flour 20 kg bags' : 'e.g. sponsor 2 orphans'}" aria-label="Details or items" value="${esc(l.detail || '')}"><div class="ln-qty-row ik-only"><input class="input ln-qty mono" inputmode="decimal" maxlength="9" placeholder="Qty" aria-label="Quantity" value="${l.qty ? esc(l.qty) : ''}"><select class="select ln-unit" aria-label="Unit">${IK_UNITS.map(u => `<option ${u === (l.unit || 'pcs') ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
+      <div class="ln-cell ln-dcell"><select class="select ln-kind mix-only" aria-label="Money or goods"><option value="money">Money</option><option value="inkind" ${l.kind === 'inkind' ? 'selected' : ''}>Goods (in-kind)</option></select><input class="input ln-det" maxlength="60" placeholder="${isIK() ? 'e.g. blankets, flour 20 kg bags' : 'e.g. sponsor 2 orphans'}" aria-label="Details or items" value="${esc(l.detail || '')}"><div class="ln-qty-row ik-only"><input class="input ln-qty mono" inputmode="decimal" maxlength="9" placeholder="Qty" aria-label="Quantity" value="${l.qty ? esc(l.qty) : ''}"><select data-other="donor.unit" data-val="${esc(l.unit || '')}" class="select ln-unit" aria-label="Unit">${IK_UNITS.map(u => `<option ${u === (l.unit || 'pcs') ? 'selected' : ''}>${u}</option>`).join('')}</select></div></div>
       <input class="input ln-amt mono" inputmode="numeric" maxlength="13" placeholder="0" aria-label="Amount in rupees" value="${l.amount ? esc(NUM.format(l.amount)) : ''}">
       <button type="button" class="btn-icon ln-x" aria-label="Remove line">${ic('x')}</button>`;
     lnList.appendChild(row); syncRow(row);
@@ -3726,7 +3729,7 @@ function storeReceive(x) {
         <div class="field"><label for="g-no">GRN no.</label><input class="input mono" id="g-no" name="grn" maxlength="30" value="${esc(ik.grn || '')}" placeholder="Empty = numbered automatically"><div class="err" data-err="grn"></div></div>
         <div class="field"><label for="g-date">Date received <span class="req">*</span></label><input class="input" id="g-date" name="date" type="date" value="${todayISO()}" max="${todayISO()}" min="${esc(x.date)}"><div class="err" data-err="date"></div></div>
         <div class="field"><label for="g-store">Store <span class="req">*</span></label><input class="input" id="g-store" name="store" list="g-stores" maxlength="80" value="${esc(ik.at || IK_STORES[0])}"><datalist id="g-stores">${IK_STORES.map(s => `<option value="${esc(s)}">`).join('')}</datalist><div class="err" data-err="store"></div></div>
-        <div class="field"><label for="g-cond">Condition on arrival <span class="req">*</span></label><select class="select" id="g-cond" name="condition">${IK_CONDITIONS.map(c => `<option ${c === ik.condition ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="field"><label for="g-cond">Condition on arrival <span class="req">*</span></label><select data-other="donor.condition" data-val="${esc(ik.condition || '')}" class="select" id="g-cond" name="condition">${IK_CONDITIONS.map(c => `<option ${c === ik.condition ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
       </div>
       <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Item on receipt</th><th class="right">On receipt</th><th>Counted *</th><th>Shelf / bin</th><th>Expiry (food, medicine)</th><th>Batch / lot</th></tr></thead><tbody>
         ${lines.map(({ l, i }) => `<tr><td><b>${esc(l.detail)}</b><div class="t-sub">${esc(catLabel(l))} · est. ${esc(money(l.amount))}</div></td><td class="right num">${esc(NUM.format(l.qty || 0))} ${esc(l.unit || '')}</td>
@@ -3828,7 +3831,7 @@ function correctionForm(id) {
         : 'This receipt is <b>verified</b>. Your request goes to a Finance officer for approval. Detail changes reissue the same receipt number as a revision; changes to the amount, fund type, date, payment mode or quantity cancel this receipt and issue a <b>new receipt number</b>.'}</span></div>
       <h4 class="sec-title">Donor details on this receipt</h4>
       <div class="grid-3">
-        <div class="field"><label for="cr-title">Title</label><select class="select" id="cr-title" name="title">${opt(TITLES_NAME, b.title)}</select></div>
+        <div class="field"><label for="cr-title">Title</label><select data-other="donor.title" data-val="${esc(b.title || '')}" class="select" id="cr-title" name="title">${opt(TITLES_NAME, b.title)}</select></div>
         ${fld('name', 'Name', 'maxlength="100"')}${fld('father', org ? 'Contact person' : 'Father / husband name', 'maxlength="100"')}
         ${fld('cnic', org ? 'NTN' : 'CNIC', 'maxlength="20" spellcheck="false"')}${fld('phone', 'Mobile', 'maxlength="16" inputmode="tel"')}${fld('email', 'E-mail', 'maxlength="120" type="email"')}
         ${fld('address', 'Address', 'maxlength="200"')}${fld('city', 'City', 'maxlength="60"')}${fld('coName', 'C/O name', 'maxlength="80"')}
@@ -4255,7 +4258,7 @@ function messageFor(x, type) { return S.messages.filter(m => m.donationId === x.
 async function showReceipt(id) {
   const x = S.donations.find(d => d.id === id); if (!x) return;
   if (roleViews() && !hasGoods(x)) { toast('Your role can open in-kind receipts only.', 'error'); return; }
-  const mask = !showPII();
+  const mask = receiptMask();
   const { canvas } = await withLoader('Opening the receipt…', () => drawReceipt(document.createElement('canvas'), x, { mask }));
   const src = canvas.toDataURL('image/jpeg', .9);
   const sn = x.donorSnap || donorSnapOf(donorById(x.donorId)) || {};
@@ -4282,7 +4285,7 @@ async function showReceipt(id) {
 }
 async function printReceipt(id) {
   const x = S.donations.find(d => d.id === id); if (!x) return;
-  const { canvas } = await drawReceipt(document.createElement('canvas'), x, { mask: !showPII() });
+  const { canvas } = await drawReceipt(document.createElement('canvas'), x, { mask: receiptMask() });
   $('#print-area').innerHTML = `<img src="${esc(canvas.toDataURL('image/jpeg', .95))}" alt="" style="width:100%;display:block">`;
   await audit('RECEIPT_PRINTED', x.receipt, x.status); persist();
   setTimeout(() => window.print(), 120);
@@ -5457,7 +5460,7 @@ const ACT = {
   'new-again': () => startNewReceipt(null),
   'qc-record': t => { const last = S.donations.find(x => x.id === t.dataset.last); startNewReceipt(Object.assign({ donorId: t.dataset.id }, last ? { lines: linesOf(last).map(l => Object.assign({}, l)), mode: last.mode, bank: last.bank, bankOther: last.bankOther, co: last.co } : {})); },
   'receipt-pdf': async t => {
-    if (!canSendReceipt() || !showPII()) return guard('donation.create');
+    if (!canSendReceipt()) return guard('donation.create');
     const x = S.donations.find(d => d.id === t.dataset.id); if (!x) return;
     const f = await withLoader('Creating the PDF receipt…', () => receiptPDF(x)); download(f.name, f); await audit('RECEIPT_DOWNLOADED', x.receipt, f.name); persist(); toast('PDF saved: ' + f.name, 'success');
   },
@@ -5649,7 +5652,7 @@ function caseWho(c) {
     president: ['the President', 'They approve the case, send it back or reject it.', f2 ? accept : 'Finance confirms the money is received'],
     money: ['Finance', c.receipt ? 'They verify the receipt in Donations. That is the only money check: the case then moves on by itself.' : 'They confirm the money is received. The pledge must be fully paid first.', f2 ? 'the Regional Manager approves' : accept],
     dept: ['the ' + dep + ' department (its Head, Director or Manager)', 'They accept the case and choose the officer who will do the work.', 'the officer does the work'],
-    work: [c.officerName ? 'the officer, ' + c.officerName : 'the officer', 'They add the expenses with bills, the beneficiaries and the evidence, fill the date, then submit the report.', 'the Manager RMD shares the Donor Report and closes the case'],
+    work: [c.officerName ? 'the officer, ' + c.officerName : 'the officer', 'They add the beneficiaries, fill the date, then submit the report. Expenses, bills and evidence files are optional.', 'the Manager RMD shares the Donor Report and closes the case'],
     share: ['the Manager RMD', 'They read the report and the evidence, share the Donor Report with the donor and close the case.', ''],
     back: ['the Manager RMD', 'They correct the case and send it again.', 'the Regional Manager approves'],
   })[['visit', 'verify', 'finance'].includes(c.status) ? 'share' : c.status] || null;
@@ -5683,17 +5686,16 @@ const caseBadge = c => `<span class="badge ${c.status === 'closed' ? 'b-ok' : ['
 const caseSrc = c => c.donationId ? S.donations.find(x => x.id === c.donationId) : null;
 const caseMoneyIn = c => { const x = caseSrc(c); if (x) return x.status === 'Verified' ? +c.amount : 0; const p = c.pledgeId && pledgeById(c.pledgeId); return p ? Math.min(+c.amount, pledgeStats(p).paid) : 0; };
 function caseLog(c, action, remarks) { (c.timeline = c.timeline || []).push({ at: new Date().toISOString(), by: ME.email, name: ME.name, step: c.status, action, remarks: String(remarks || '').slice(0, 500) }); }
-/* what the officer still has to do before the report can be submitted: one list for the screen and for the Submit button */
+/* what the officer still has to do before the report can be submitted: one list for the screen and for the Submit button.
+   Asked 2026-12-25: the beneficiaries are enough; expense bills and evidence files are optional. */
 function caseMissing(c) {
   const m = [];
-  if (!(c.expenses || []).some(e => e.file)) m.push('add at least one expense with its bill photo');
   if (!(c.bens || []).length) m.push('add at least one beneficiary');
-  if (!(c.files || []).length) m.push('attach the evidence: at least one photo or document');
   const ne = c.fund === 'Zakat' ? (c.bens || []).filter(b => !b.eligible).map(b => b.name) : [];
   if (ne.length) m.push('Zakat: mark ' + ne.join(', ') + ' as eligible, or remove them');
   return m;
 }
-console.assert(caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1' }], bens: [{ name: 'A', eligible: true }], files: [{}], expenses: [{ file: 'x' }] }).length === 0 && caseMissing({ fund: 'Zakat', bens: [{ name: 'A' }], expenses: [{ file: 'x' }] }).length === 2 && caseMissing({ bens: [] }).length === 3, 'caseMissing');
+console.assert(caseMissing({ fund: 'Zakat', tasks: [{ id: 'T1' }], bens: [{ name: 'A', eligible: true }], files: [{}], expenses: [{ file: 'x' }] }).length === 0 && caseMissing({ fund: 'Zakat', bens: [{ name: 'A' }] }).length === 1 && caseMissing({ bens: [] }).length === 1 && caseMissing({ bens: [{ name: 'A' }] }).length === 0, 'caseMissing');
 let CASE_TYPED = { id: '', date: '', amt: '', items: '' };   // the report boxes of the open case, kept while the window is drawn again
 async function caseSave(c, action, remarks, next, msg) {
   if ($('#cd-date')) CASE_TYPED = { id: c.id, date: cVal('cd-date'), amt: cVal('cd-amt'), items: cVal('cd-items') };
@@ -5836,7 +5838,7 @@ function caseOpen(id) {
     if (s === 'money') act = btn('case-do', 'Confirm money received', 'btn-success', 'data-do="money"');
     if (s === 'back') act = btn('case-edit', 'Correct and resubmit', 'btn-primary');
     if (s === 'dept') act = `<select class="select" id="ca-off" aria-label="Officer" style="max-width:240px"><option value="">Assign an officer…</option>${Object.values(S.users || {}).filter(u => !u.disabled).map(u => `<option value="${esc(u.email)}">${esc(u.name)}</option>`).join('')}</select>` + btn('case-do', 'Accept and assign', 'btn-success', 'data-do="accept"') + btn('case-do', 'Ask a question', '', 'data-do="ask"') + btn('case-do', 'Reject', '', 'data-do="back" style="color:var(--danger)"');
-    if (s === 'share') act = `<select class="select" id="ca-type" aria-label="Report type" style="max-width:170px">${cOpt(['Written Report', 'Photos', 'Video', 'All'])}</select><select class="select" id="ca-via" aria-label="Shared via" style="max-width:150px">${cOpt(['WhatsApp', 'Email', 'Hard Copy'])}</select>${c.restricted ? `<select class="select" id="ca-int" aria-label="Used as intended" style="max-width:210px">${cOpt([['1', 'Spent as the donor intended'], ['', 'Not as intended']])}</select>` : ''}` + btn('case-do', 'Report shared: close the case', 'btn-success', 'data-do="close"') + btn('case-do', 'Return to officer', '', 'data-do="return"');
+    if (s === 'share') act = `<select data-other="donor.reporttype" data-val="${esc('')}" class="select" id="ca-type" aria-label="Report type" style="max-width:170px">${cOpt(['Written Report', 'Photos', 'Video', 'All'])}</select><select data-other="donor.sharedvia" data-val="${esc('')}" class="select" id="ca-via" aria-label="Shared via" style="max-width:150px">${cOpt(['WhatsApp', 'Email', 'Hard Copy'])}</select>${c.restricted ? `<select class="select" id="ca-int" aria-label="Used as intended" style="max-width:210px">${cOpt([['1', 'Spent as the donor intended'], ['', 'Not as intended']])}</select>` : ''}` + btn('case-do', 'Report shared: close the case', 'btn-success', 'data-do="close"') + btn('case-do', 'Return to officer', '', 'data-do="return"');
   }
   const inp = (i, ph, w, more) => `<input class="input" id="${i}" placeholder="${ph}" aria-label="${ph}" style="max-width:${w}px" ${more || 'maxlength="80"'}>`;
   const exp = c.expenses || [], bens = c.bens || [], cmp = c.complaints || [];
@@ -5856,7 +5858,7 @@ function caseOpen(id) {
       ${(c.tasks || []).map(t => `<label style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" data-act="case-task" data-id="${esc(c.id)}" data-t="${esc(t.id)}" ${t.done ? 'checked' : ''} ${work ? '' : 'disabled'}><span><b>${esc(t.id)}</b> ${esc(t.title)}</span></label>`).join('')}
       <h4 class="sec-title">Expenses (${exp.length})</h4>
       ${exp.length ? `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Date</th><th>For</th><th>Bill</th><th class="right">Amount</th><th>By</th>${work ? '<th></th>' : ''}</tr></thead><tbody>${exp.map(e => `<tr><td class="nowrap">${fmtDate(e.at)}</td><td>${esc(e.what)}</td><td>${e.file ? `<button class="btn btn-ghost btn-sm" data-act="case-file" data-path="${esc(e.file)}">${esc(e.bill || 'Open bill')}</button>` : esc(e.bill || '')}</td><td class="right num">${esc(money(e.amount))}</td><td class="small">${esc(e.name || '')}</td>${work ? `<td>${btn('case-del', 'Remove', 'btn-ghost btn-sm', `data-k="exp" data-x="${esc(e.id)}" style="color:var(--danger)"`)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="hint">No expense recorded yet.</p>'}
-      ${work ? `<div class="cell-actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${inp('cx-what', 'What was bought or paid', 220)}${inp('cx-amt', 'Amount (PKR)', 130, 'inputmode="numeric" maxlength="12"')}${inp('cx-bill', 'Bill number', 130, 'maxlength="30"')}<input type="file" id="cx-file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Bill photo" style="max-width:210px">${btn('case-exp', 'Add expense', 'btn-primary btn-sm')}</div><p class="hint">Each expense needs a bill photo. Spending above the budget is blocked until the Regional Manager raises it.</p>` : ''}
+      ${work ? `<div class="cell-actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${inp('cx-what', 'What was bought or paid', 220)}${inp('cx-amt', 'Amount (PKR)', 130, 'inputmode="numeric" maxlength="12"')}${inp('cx-bill', 'Bill number', 130, 'maxlength="30"')}<input type="file" id="cx-file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Bill photo" style="max-width:210px">${btn('case-exp', 'Add expense', 'btn-primary btn-sm')}</div><p class="hint">Expenses and bill photos are optional: the beneficiaries are enough for the report. Spending above the budget is blocked until the Regional Manager raises it.</p>` : ''}
       <h4 class="sec-title">Beneficiaries (${bens.length})</h4>
       ${bens.length ? `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Name</th><th>Father's name</th><th>CNIC / B-Form</th><th>Contact</th><th>Address</th>${zak ? '<th>Zakat eligible</th>' : ''}<th>Photo consent</th>${work ? '<th></th>' : ''}</tr></thead><tbody>${bens.map(b => `<tr><td>${esc(b.name)}</td><td>${esc(b.father)}</td><td class="mono">•••••-•••••${esc(b.cnic4 || '')}</td><td>${esc(b.contact || '')}</td><td class="small">${esc(b.address || '')}</td>${zak ? `<td>${b.eligible ? 'Yes' : work ? btn('case-elig', 'No · mark eligible', 'btn-ghost btn-sm', `data-x="${esc(b.id)}"`) : 'No'}</td>` : ''}<td>${b.consent ? 'Yes' : 'No'}</td>${work ? `<td>${btn('case-del', 'Remove', 'btn-ghost btn-sm', `data-k="ben" data-x="${esc(b.id)}" style="color:var(--danger)"`)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="hint">No beneficiary recorded yet.</p>'}
       ${work ? `<div class="cell-actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${inp('cb-name', 'Name', 150)}${inp('cb-father', "Father's name", 150)}${inp('cb-cnic', 'CNIC or B-Form (13 digits)', 190, 'inputmode="numeric" maxlength="15"')}${inp('cb-contact', 'Contact number', 140, 'inputmode="tel" maxlength="15"')}${inp('cb-addr', 'Address', 220, 'maxlength="120"')}${zak ? '<label class="small"><input type="checkbox" id="cb-elig"> Zakat eligibility checked</label>' : ''}<label class="small"><input type="checkbox" id="cb-consent"> Photo consent (guardian for a child)</label>${btn('case-ben', 'Add beneficiary', 'btn-primary btn-sm')}</div><p class="hint">Only the last 4 digits of the CNIC are kept on screen; the full number is kept as a code that is used only to warn about duplicates. A wrong entry can be removed with <b>Remove</b>.${zak ? ' Zakat: only a person whose eligibility is checked can be added.' : ''}</p>
@@ -5867,7 +5869,7 @@ function caseOpen(id) {
       ${cmp.map(x => `<p class="hint">${x.open ? '<span class="badge b-bad">Open</span>' : '<span class="badge b-ok">Closed</span>'} ${fmtDate(x.at)} · ${esc(x.text)}${x.note ? ' · ' + esc(x.note) : ''} ${x.open && (can('case.create') || caseSuper()) ? btn('case-do', 'Close complaint', 'btn-ghost btn-sm', `data-do="cclose" data-c="${esc(x.id)}"`) : ''}</p>`).join('')}
       <h4 class="sec-title">Timeline (nothing here can be edited or deleted; a correction is a new entry)</h4>
       <ul class="timeline">${(c.timeline || []).slice().reverse().map(t => `<li><span class="badge tl-ic">${ic('audit')}</span><span><b>${esc(t.action)}</b> · ${esc(t.name || t.by)} · ${fmtDT(t.at)}${t.remarks ? `<div class="muted small">${esc(t.remarks)}</div>` : ''}</span></li>`).join('')}</ul>`,
-    foot: `${caseOpenNow(c) ? btn('case-do', 'Record a complaint', 'btn-ghost left', 'data-do="complaint"') : ''}${caseOpenNow(c) && ['dept', 'work'].includes(c.status) && (can('case.create') || CM.orole === 'regional_manager' || caseSuper()) ? btn('case-do', 'Re-assign', '', 'data-do="reassign"') : ''}${caseOpenNow(c) && (CM.orole === 'regional_manager' || caseSuper()) ? btn('case-do', 'Extend deadline / budget', '', 'data-do="extend"') : ''}${['visit', 'verify', 'finance', 'share', 'closed'].includes(c.status) ? btn('case-rep', 'Execution Report', '', 'data-kind="exec"') : ''}${['share', 'closed'].includes(c.status) && (can('case.create') || can('case.work') || caseSuper()) ? btn('case-rep', 'Donor Report', '', 'data-kind="donor"') : ''}<button class="btn btn-ghost" data-act="modal-close">Close</button>` });
+    foot: `${caseOpenNow(c) ? btn('case-do', 'Record a complaint', 'btn-ghost left', 'data-do="complaint"') : ''}${caseOpenNow(c) && ['dept', 'work'].includes(c.status) && (can('case.create') || CM.orole === 'regional_manager' || caseSuper()) ? btn('case-do', 'Re-assign', '', 'data-do="reassign"') : ''}${caseOpenNow(c) && (CM.orole === 'regional_manager' || caseSuper()) ? btn('case-do', 'Extend deadline / budget', '', 'data-do="extend"') : ''}${['visit', 'verify', 'finance', 'share', 'closed'].includes(c.status) ? btn('case-rep', 'Download full report (PDF)', '', 'data-kind="exec" title="Opens the print window: choose Save as PDF to download, or print it"') : ''}${['share', 'closed'].includes(c.status) && (can('case.create') || can('case.work') || caseSuper()) ? btn('case-rep', 'Donor Report', '', 'data-kind="donor"') : ''}<button class="btn btn-ghost" data-act="modal-close">Close</button>` });
 }
 async function caseUpload(c, input) {
   const f = input && input.files && input.files[0]; if (!f) return '';
@@ -5937,9 +5939,8 @@ Object.assign(ACT, {
   'case-exp': async t => { const c = caseById(t.dataset.id); if (!c || c.status !== 'work' || !caseMine(c)) return;
     const what = cVal('cx-what'), amt = +cVal('cx-amt').replace(/\D/g, '') || 0, bill = cVal('cx-bill'), fi = $('#cx-file');
     if (!what || !amt) { toast('Please fill what was paid and the amount.', 'error'); return; }
-    if (!(fi && fi.files && fi.files[0])) { toast('Each expense needs a bill photo.', 'error'); return; }
     if (caseSpent(c) + amt > caseBudget(c)) { toast(`This is above the budget of ${money(caseBudget(c))}. Ask the Regional Manager to raise the budget first.`, 'error'); return; }
-    busy(t, true, 'Saving…'); let file; try { file = await caseUpload(c, fi); } finally { busy(t, false); }
+    let file = ''; if (fi && fi.files && fi.files[0]) { busy(t, true, 'Saving…'); try { file = await caseUpload(c, fi); } finally { busy(t, false); } }   // the bill photo is optional
     (c.expenses = c.expenses || []).push({ id: 'E' + Date.now().toString(36), at: new Date().toISOString(), by: ME.email, name: ME.name, what: what.slice(0, 80), amount: amt, bill: bill.slice(0, 30), file });
     await caseSave(c, 'Expense ' + money(amt), what, '', 'Expense recorded.'); },
   'case-ben': async t => { const c = caseById(t.dataset.id); if (!c || c.status !== 'work' || !caseMine(c)) return;
