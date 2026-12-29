@@ -23,6 +23,8 @@ jobs:
       url: ${{ steps.pages.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2   # the version before this one is built too, to go back to if the new one fails its check
       - name: Build site (config.js from secrets, CSP hashes)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -35,30 +37,83 @@ jobs:
           done
           case "$SUPABASE_ANON_KEY" in sb_secret_*) echo "::error::SUPABASE_ANON_KEY is a secret key - use the anon/publishable key"; exit 1;; esac
           if echo "$SUPABASE_ANON_KEY" | cut -d. -f2 | base64 -d 2>/dev/null | grep -q service_role; then echo "::error::SUPABASE_ANON_KEY is the service_role key"; exit 1; fi
-          mkdir -p _site
+          build() {   # $1 = folder with the source, $2 = folder for the finished site
+          ( cd "$1"; mkdir -p "$2"
           # publish only web files: never .env, .sql, .md, tools or backups
           find . -maxdepth 2 -type f \( -name '*.html' -o -name '*.js' -o -name '*.css' -o -name '*.png' -o -name '*.svg' -o -name '*.ico' -o -name '*.woff2' -o -name '*.jpg' -o -name '*.webmanifest' \) \
-               -not -path './.git/*' -not -path './tools/*' -not -path './_site/*' -not -name 'config.js' -not -name 'config.example.js' \
-               -exec cp --parents {} _site/ \;
-          for f in $(find _site -name '*.html'); do node tools/csp-hash.js "$f"; done
+               -not -path './.git/*' -not -path './tools/*' -not -name 'config.js' -not -name 'config.example.js' \
+               -exec cp --parents {} "$2"/ \;
+          for f in $(find "$2" -name '*.html'); do node tools/csp-hash.js "$f"; done
           # one config.js next to every page (staging keeps portals in sub-folders)
-          for dir in $(find _site -name '*.html' -exec dirname {} \; | sort -u); do
+          for dir in $(find "$2" -name '*.html' -exec dirname {} \; | sort -u); do
             printf 'window.AKF_SUPABASE = { url: "%s", anonKey: "%s", emailDomain: "%s" };\n' "$SUPABASE_URL" "$SUPABASE_ANON_KEY" "$AKF_EMAIL_DOMAIN" > "$dir/config.js"
           done
+          # a page that is cut off or empty must never go out
+          for f in $(find "$2" -name '*.html'); do
+            if [ "$(wc -c < "$f")" -lt 500 ] || ! grep -q '</html>' "$f"; then echo "::error::$f is empty or cut off"; exit 1; fi
+          done )
+          }
+          build . "$RUNNER_TEMP/site"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/site/akf-version.txt"
           echo "site built (values not printed)"
+          # the version before this one, kept ready for the roll-back step below
+          if git rev-parse -q --verify HEAD~1 > /dev/null && git worktree add -q "$RUNNER_TEMP/prevsrc" HEAD~1 && build "$RUNNER_TEMP/prevsrc" "$RUNNER_TEMP/prev"; then
+            echo "previous version built"
+          else
+            rm -rf "$RUNNER_TEMP/prev"; echo "::warning::the previous version could not be built: no automatic roll-back for this run"
+          fi
       - uses: actions/configure-pages@v6
       # a re-run of this run would leave two packages with one name and the deploy step refuses that (2026-11-19)
       - name: Remove an earlier package of this run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" -q '.artifacts[] | select(.name=="github-pages") | .id'); do
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" -q '.artifacts[] | select(.name | startswith("github-pages")) | .id'); do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"
           done
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: _site
+          path: ${{ runner.temp }}/site
       # GitHub sometimes needs a moment before a fresh upload can be found ("No artifacts named github-pages", 2026-11-19)
       - run: sleep 10
       - id: pages
         uses: actions/deploy-pages@v5
+      # HEALTH CHECK: every page of the new version must answer and be complete. If one does not, the version before it
+      # is published again by the next two steps, and this run ends red.
+      - name: Health check
+        id: health
+        env:
+          URL: ${{ steps.pages.outputs.page_url }}
+        run: |
+          seen=0
+          for i in $(seq 1 30); do
+            if [ "$(curl -fsS --max-time 15 "${URL}akf-version.txt?t=$RANDOM" 2>/dev/null | tr -d '[:space:]')" = "$GITHUB_SHA" ]; then seen=1; break; fi
+            sleep 10
+          done
+          if [ "$seen" = 0 ]; then echo "::warning::GitHub still serves the earlier version after 5 minutes; the pages below are the ones people see now"; fi
+          bad=0
+          for f in $(cd "$RUNNER_TEMP/site" && find . -name '*.html' | sed 's|^\./||'); do
+            okp=0
+            for try in 1 2 3; do
+              if curl -fsS --max-time 20 "${URL}${f}?t=$RANDOM" 2>/dev/null | grep -q '</html>'; then okp=1; break; fi
+              sleep 5
+            done
+            if [ "$okp" = 1 ]; then echo "ok   $f"; else echo "::error::page not served or cut off: $f"; bad=$((bad+1)); fi
+          done
+          if ! curl -fsS --max-time 20 "${URL}config.js?t=$RANDOM" 2>/dev/null | grep -q 'AKF_SUPABASE'; then echo "::error::config.js is not served"; bad=$((bad+1)); fi
+          if [ "$bad" -gt 0 ]; then echo "::error::$bad check(s) failed: going back to the version before"; exit 1; fi
+          echo "All pages answer."
+      - name: Roll back - package the version before
+        if: failure() && steps.health.conclusion == 'failure'
+        run: |
+          if [ ! -d "$RUNNER_TEMP/prev" ]; then echo "::error::no earlier version to go back to - publish a fix"; exit 1; fi
+      - uses: actions/upload-pages-artifact@v5
+        if: failure() && steps.health.conclusion == 'failure'
+        with:
+          name: github-pages-rollback
+          path: ${{ runner.temp }}/prev
+      - name: Roll back - publish the version before
+        if: failure() && steps.health.conclusion == 'failure'
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-rollback

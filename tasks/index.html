@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-IZWwToPKFngzMZ6ws95xRdsfVn2+AQ/LL0w1Bdr/c+4='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-t7fQuXZeNlendmsABfnREY9GKgVOC3Bjc02IKeilrSY='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -4825,6 +4825,7 @@ function nextNumber(state, prefix, width=4){
 }
 const MONTH = ()=>pad(new Date().getMonth()+1,2);
 
+const WAIT_ACTIONS=["forward","reject","committeeDecide","recordInvoice","payInvoice"];   // never shown as done before the database has saved them
 function makeActions(commit, user, toast){
   const who = ()=>({by:user.name, role:user.role, uid:user.id, desig:user.designation||""});
   const log=(d,doc,action,comment,dept)=>d.audit.unshift({id:uid(),at:nowISO(),doc,action,comment:comment||"",dept:dept||user.dept||"", ...who()});
@@ -7120,8 +7121,23 @@ function App(){
 
   const toast=(msg,tone="",ms=3200)=>{ const id=uid(); setToasts(t=>[...t.slice(-2),{id,msg,tone}]); setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),ms); };
   window.__toast=toast;
-  const commit=fn=>{ const prev=stateRef.current; const d=JSON.parse(JSON.stringify(prev)); fn(d); stateRef.current=d; setState(d);
-    if(SB_MODE){ saving.current=saving.current.then(()=>DB.save(prev,d)).catch(async e=>{ toast(errRef(e,e&&["42501","P0001","23514","22023"].includes(e.code)?"Not saved. The screen now shows what is really saved":"Not saved. Check the internet and try again. The screen now shows what is really saved"),"bad",12000); try{ const fresh=await DB.load(true); stateRef.current=fresh; setState(fresh); }catch(x){} }); } else saveState(d); };
+  const saveErr=e=>toast(errRef(e,e&&e.code==="23505"?"Not saved: this number was used by someone else a moment ago. Please do the step again":e&&["42501","P0001","23514","22023"].includes(e.code)?"Not saved. The screen now shows what is really saved":"Not saved. Check the internet and try again. The screen now shows what is really saved"),"bad",12000);
+  const reloadAll=async()=>{ try{ await DB.numbers(); const fresh=await DB.load(true); stateRef.current=fresh; setState(fresh); }catch(x){} };
+  /* Approvals, rejections and payments (WAIT_ACTIONS): the screen changes only AFTER the database has saved the step.
+     waitOn is set while one of those actions runs; its "done" messages are held back until the save has succeeded. */
+  const waitOn=useRef(false), pend=useRef(null);
+  const toastA=(m,t,ms)=>{ if(waitOn.current&&pend.current) pend.current.toasts.push([m,t,ms]); else toast(m,t,ms); };
+  const commit=fn=>{
+    if(SB_MODE&&waitOn.current){
+      const base=pend.current?pend.current.d:stateRef.current; const d=JSON.parse(JSON.stringify(base)); fn(d);
+      if(JSON.stringify(d)===JSON.stringify(base)) return;
+      const p=pend.current||(pend.current={prev:stateRef.current,n:0,bad:false,toasts:[]}); if(!p.n) toast("Saving…"); p.d=d; p.n++;
+      saving.current=saving.current.then(()=>DB.save(base,d)).catch(e=>{ p.bad=true; saveErr(e); }).then(async()=>{ if(--p.n) return; pend.current=null;
+        if(!p.bad&&stateRef.current===p.prev){ stateRef.current=p.d; setState(p.d); } else await reloadAll();   // something else changed meanwhile, or a step failed: show what the database holds
+        if(!p.bad) p.toasts.forEach(t=>toast(...t)); });
+      return; }
+    const prev=stateRef.current; const d=JSON.parse(JSON.stringify(prev)); fn(d); stateRef.current=d; setState(d);
+    if(SB_MODE){ saving.current=saving.current.then(()=>DB.save(prev,d)).catch(async e=>{ saveErr(e); await reloadAll(); }); } else saveState(d); };
 
   /* in-kind donations waiting in Donor Management (Store portal, live only): polled for people who may act in the Store */
   const dqUser=donorGoodsOn()&&authUser&&state?profileFor(state,authUser):null;
@@ -7154,7 +7170,8 @@ function App(){
   useEffect(()=>{ if(state.partial&&["reports","log","finance","imports","vendors"].includes(activeTab)) loadOlder(); },[activeTab,state.partial]);
   const setTab=id=>{ hideTip(); setTabRaw(id); window.scrollTo({top:0,behavior:"smooth"}); };
   const readOnly=user&&READ_ONLY_ROLES.includes(user.role);
-  const A=useMemo(()=>user?{...makeActions(commit,user,toast),...makeTaskActions(commit,user,toast),...makeStoreItemActions(commit,user,toast)}:null,[user&&user.id]);
+  const A=useMemo(()=>{ if(!user) return null; const a={...makeActions(commit,user,toastA),...makeTaskActions(commit,user,toast),...makeStoreItemActions(commit,user,toast)};
+    WAIT_ACTIONS.forEach(k=>{ const f=a[k]; a[k]=(...x)=>{ waitOn.current=true; try{ return f.apply(a,x); } finally{ waitOn.current=false; } }; }); return a; },[user&&user.id]);
 
   const login=id=>{ setSessionId(id); try{ sessionStorage.setItem(SESSION_KEY,id); }catch(e){} setTabRaw(null); toast(`Welcome, ${state.users.find(u=>u.id===id).name}`,"ok"); };
   const sbLogin=async(username,password)=>{ const au=await DB.signIn(username,password); const fresh=await DB.load(); setState(fresh); const state=fresh; const p=profileFor(state,au); if(!p&&state.users.length>0){ await DB.signOut(); throw new Error("This login has no portal profile yet. Ask the Super Admin to add you under Users with the same username."); } if(p&&!p.active){ await DB.signOut(); throw new Error("This account is deactivated."); } setAuthUser(au); setTabRaw(null); toast(`Welcome, ${p?p.name:"Super Admin"}`,"ok"); };
@@ -9019,7 +9036,7 @@ function VendorPO({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-12-25 tasks";
+const BUILD="2026-12-29 tasks";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));

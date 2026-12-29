@@ -841,8 +841,17 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     try { const c = JSON.parse(atob(s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); t = Math.max(0, ...(c.amr || []).map((a) => +a.timestamp || 0)) * 1000; } catch (_) {}
     return t || Date.parse(s.user && s.user.last_sign_in_at) || 0;
   }
+  /* 085: also after 30 minutes without a click, a key or a scroll in any ERP tab of this browser (IDLE_MIN). The time of the
+     last use is shared between tabs; the Training ERP keeps its own. A hidden tab counts as "not used". */
+  const IDLE_MIN = 30, ACT_KEY = "akf-last-use" + (location.pathname.indexOf("/portal-staging/") === 0 ? "-staging" : "");
+  let actAt = 0;
+  const used = () => { const n = Date.now(); if (n - actAt < 20000) return; actAt = n; try { localStorage.setItem(ACT_KEY, String(n)); } catch (e) {} };
+  ["pointerdown", "keydown", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, used, { capture: true, passive: true }));
+  const lastUse = () => { let v = 0; try { v = +localStorage.getItem(ACT_KEY) || 0; } catch (e) {} return Math.max(v, actAt); };
+  if (!lastUse()) used();   // first page load with this rule: someone already signed in is not thrown out at once
   function expired(s, now) {
     const t = signedInAt(s); if (!t) return false;
+    if (now - Math.max(t, lastUse()) > IDLE_MIN * 60000) return true;
     const pk = new Date(now + 5 * HOUR), six = Date.UTC(pk.getUTCFullYear(), pk.getUTCMonth(), pk.getUTCDate(), 13);   // 18:00 PKT = 13:00 UTC
     return now - t > 10 * HOUR || (now >= six && t < six);
   }
@@ -856,7 +865,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     if (!cur || signedInAt(cur) !== signedInAt(old) || !expired(cur, Date.now())) { leaving = false; return; }
     if (window.AKF_DRAFT) AKF_DRAFT.clear();
     await sb.auth.signOut({ scope: "local" }).catch(() => {}); try { ((() => { try { return location.pathname.indexOf("/portal-staging/") === 0 ? sessionStorage : undefined; } catch (e) { return undefined; } })() || localStorage).removeItem("akf-portals-auth"); } catch (_) {}
-    if (document.visibilityState === "visible") alert("You have been signed out (sign-ins end at 6 PM and after 10 hours). Please sign in again.");
+    if (document.visibilityState === "visible") alert("You have been signed out (sign-ins end at 6 PM, after 10 hours, and after 30 minutes without use). Please sign in again.");
     location.href = BASE;
   }
   async function checkExpiry() {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by tools/csp-hash.js (inline scripts by hash). Fonts, the background library and images are all served from this site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-ibDHKe1ZeDUPr2zYxv+oj9dFcU7J2rhIzPRAadu4A6c='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-n7ucOH3a41gsg6uCsP7s7BuCcJz7OBN3PTknNbhS51I='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -4570,7 +4570,12 @@ const Auth = {
     if (!Live.sb) return this.error(Live.configError() || 'Still starting. Try again in a moment.');
     btn.classList.add('loading'); btn.disabled = true;
     const done = () => { btn.classList.remove('loading'); btn.disabled = false; };
+    // 085: five wrong passwords in 15 minutes lock this page for that person for a while; every wrong one is recorded
+    const gate = async fn => { try { const r = await Live.sb.rpc(fn, { p_email: Live.loginEmail(user) }); return r.error ? 0 : +r.data || 0; } catch (e) { return 0; } };
+    const locked = w => { done(); return this.error(`Too many wrong attempts. Wait ${w} minute${w === 1 ? '' : 's'} and try again.`, '#lg-pass'); };
+    let wait = await gate('core_login_gate'); if (wait) return locked(wait);
     const { error } = await Live.sb.auth.signInWithPassword({ email: Live.loginEmail(user), password: pw });
+    if (error && !/rate|too many/i.test(error.message)) { wait = await gate('core_login_failed'); if (wait) return locked(wait); }
     if (error) { done(); return this.error(/rate|too many/i.test(error.message) ? 'Too many attempts. Wait a few minutes and try again.' : 'E-mail or password is incorrect.', '#lg-pass'); }
     $('#lg-pass').value = '';
     try { Live.sb.rpc('auditor_log', { p_action: 'LOGIN' }).then(() => {}, () => {}); } catch (e) {}   // 080: recorded by the database for an auditor only
