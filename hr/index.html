@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by erp/tools/build-hr.js (and again by tools/csp-hash.js on deploy) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-8mJeUwYtEotwVfRLNuGVr9NWSfTC0fiOPUsJm3DvCgE='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-UJWNjFR9E4mOxdJIlsQmE3ZPHH0Bcs9byMKHAVNRql4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
 <style id="no-frame">html{display:none!important}</style>
 <script>(function(){var ok=window.self===window.top;if(!ok&&window.parent===window.top&&/[?&]embed=task(&|$)/.test(location.search)){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
 <meta name="robots" content="noindex, nofollow">
@@ -1561,7 +1561,7 @@ const VIEWS = {
   },
   async people(box) {
     if (!PEOPLE) { try { PEOPLE = await rpc("hr_people", {}, "Staff could not load") || []; } catch (e) { box.append(empty(e.message)); return; } }
-    const q = el("input", { class: "input", type: "search", placeholder: "Search name, department or designation", value: V.f.q, oninput: e => { V.f.q = e.target.value; draw(); } });
+    const q = el("input", { class: "input", type: "search", placeholder: "Search name, department or designation", value: V.f.q, oninput: e => { V.f.q = e.target.value; clearTimeout(q.t); q.t = setTimeout(draw, 300); } });
     const tb = el("tbody"), lft = (p, t) => { const b = ((p.balance || {}).types || []).find(x => x.type === t); return b && b.left != null ? String(b.left) : "—"; };
     const draw = () => { const s = V.f.q.toLowerCase(); tb.replaceChildren(...PEOPLE.filter(p => { const e = p.employee || {}, f = V.pf || {}; return (!s || (p.name + " " + (p.dept || "") + " " + (p.designation || "")).toLowerCase().includes(s)) && (!f.dept || (p.dept || "Not set") === f.dept) && (!f.desig || p.designation === f.desig) && (!f.type || (e.emp_type || "Not set") === f.type) && (!f.status || (e.status || "active") === f.status); }).map(p => { const e = p.employee || {};
       return el("tr", {}, el("td", { text: p.name }), el("td", { text: p.dept || "" }), el("td", { text: p.designation || "" }), el("td", { text: e.emp_no || "" }), el("td", { text: e.emp_type || "not set" }),
@@ -2120,7 +2120,7 @@ const RCV = {
       count.textContent = f.length + " of " + list.length;
       rows.replaceChildren(...f.map(a => { const p = panelAvg(a); return el("tr", { style: "cursor:pointer", onclick: () => applicantModal(a, b.editor, st) },
         [a.name, V.rj ? null : a.title, a.app.city || "", (+a.app.xy || 0) + " y", a.app.es || "", fmtD(a.created_at), a.stage, p == null ? "" : p.toFixed(1) + "/35", Object.keys(a.sent || {}).length || ""].filter(x => x !== null).map(x => el("td", { text: String(x) }))); })); };
-    q.addEventListener("input", draw); sel.addEventListener("change", draw); draw();
+    q.addEventListener("input", () => { clearTimeout(q.t); q.t = setTimeout(draw, 300); }); sel.addEventListener("change", draw); draw();
     const fresh = list.filter(a => a.email && !(a.sent || {})["0"]);
     box.append(card("Applicants", el("div", { class: "hr-actions" }, jobPick(b, true), q, sel, count),
       b.editor ? el("div", { class: "hr-actions" },

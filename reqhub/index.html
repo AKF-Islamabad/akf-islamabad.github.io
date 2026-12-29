@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by erp/tools/build-hub.js (and again by tools/csp-hash.js on deploy) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-xfno/DX9G+mA+G8f8efG5wwHAWdOmaKI/ZcWy3IZWUU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-wMXoB3shQgLggiUsIADIcfQSKZAdbA+CkhhfWswnt9s='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
 <style id="no-frame">html{display:none!important}</style>
 <script>(function(){var ok=window.self===window.top;if(!ok&&window.parent===window.top&&/[?&]embed=task(&|$)/.test(location.search)){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
 <meta name="robots" content="noindex, nofollow">
@@ -1287,7 +1287,7 @@ const VIEWS = {
   list(box) {
     const by = {}; ROWS.forEach(r => { const k = statusKey(r); by[k] = (by[k] || 0) + 1; });
     const ch = el("div"); if (window.AKF_CHARTS) ch.innerHTML = AKF_CHARTS.donut({ id: "hub-status", center: "requests", items: Object.entries(by).map(([k, v]) => ({ key: k, label: k, value: v })), empty: "No payment request yet" });
-    const q = el("input", { class: "input", type: "search", placeholder: "Search number, subject or name…", value: V.q, "aria-label": "Search", oninput: e => { V.q = e.target.value; draw(); } });
+    const q = el("input", { class: "input", type: "search", placeholder: "Search number, subject or name…", value: V.q, "aria-label": "Search", oninput: e => { V.q = e.target.value; clearTimeout(q.t); q.t = setTimeout(draw, 300); } });
     const sel = el("select", { class: "select", "aria-label": "Status", onchange: e => { V.f = e.target.value; draw(); } }, el("option", { value: "", text: "Status: all" }), Object.keys(by).map(k => el("option", { value: k, text: k, selected: V.f === k })));
     const host = el("div"), shown = () => ROWS.filter(r => (!V.f || statusKey(r) === V.f) && (!V.q || (r.id + " " + subject(r) + " " + r.by + " " + KIND[r.kind]).toLowerCase().includes(V.q.toLowerCase())));
     const draw = () => { const L = shown(); host.replaceChildren(...(L.length ? L.map(reqRow) : [empty("Nothing matches.")])); };
