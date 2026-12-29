@@ -6,7 +6,7 @@
 <title>Jazba · Alkhidmat Foundation Islamabad</title>
 <meta name="description" content="One sign-in for every Alkhidmat Foundation Islamabad portal">
 <!-- Scripts only from this site (by hash), config.js and pinned CDN files; data only to Supabase. Run: node tools/csp-hash.js erp/home/index.html -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-a4jJ8HAzkOgiltUyAdn4emIpVTxTir6keTzCG6KPHAI=' 'sha256-0j0WRp8mF5K0dbVUmDhv2lkOs1i1NM1ZeKq9Z6WrPyk='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-a4jJ8HAzkOgiltUyAdn4emIpVTxTir6keTzCG6KPHAI=' 'sha256-lp+QiY9woRIyHE+s9e8IDeHVI0gYFijsA+5YMl1AYaI='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style id="no-frame">html{display:none!important}</style>
 <script>(function(){var em=/[?&]embed=admin(&|$)/.test(location.search),ok=window.self===window.top;if(!ok&&em){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);if(em&&window.self!==window.top){window.AKF_EMBED=true;document.documentElement.classList.add("embed");window.AKF_NOTIFY=function(){};window.AKF_ASSISTANT=function(){};}}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
@@ -373,6 +373,7 @@ html.embed .wrap{max-width:none;padding:6px 4px 48px}
 <div id="app"></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
+<script src="akf-net.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="akf-assistant.js"></script>
 <script src="akf-matrix.js"></script>
@@ -1942,6 +1943,9 @@ function accessReview() {
       list("Approvers", r.approvers, x => `${x.name} · ${(ORG_ROLES.find(o => o[0] === x.role) || [0, x.role])[1]} · last sign-in ${day(x.lastSignIn)}`),
       list("Not signed in for 90 days", r.notSeen90, x => `${x.name} · last sign-in ${day(x.lastSignIn)}`),
       el("p", { class: "small", text: `Still on a temporary password: ${r.tempPassword} · Switched off: ${r.switchedOff}` }));
+    // 086: the database's own daily security check (08:30 every day)
+    sb.rpc("core_security_latest").then(({ data: c }) => { if (!c || !Array.isArray(c.lines)) return;
+      const d = list(`Daily security check · ${day(c.day)}${c.attention ? " · NEEDS ATTENTION" : " · all fine"}`, c.lines, x => String(x)); if (c.attention) d.open = true; box.append(d); }, () => {});
   });
   return box;
 }
