@@ -162,6 +162,27 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
       d.replaceChildren(...others[l].map(v => { const o = document.createElement("option"); o.value = v; return o; })); }
     otherPass();
   }
+  /* ---------- auditor watermark (084) ----------
+     Everything an auditor sees or prints carries their e-mail, the date and "View only", so a photo or a printed page
+     can be traced to the account. It is drawn over the page, lets clicks through, and is put back if it is removed.
+     A file opened in its own tab (a scanned bill) is the original file and cannot be marked from here. */
+  let wmText = "";
+  function wmDraw() {
+    if (!wmText || document.getElementById("akf-wm") || !document.body) return;
+    const w = document.createElement("div"); w.id = "akf-wm"; w.setAttribute("aria-hidden", "true");
+    const imp = (e, o) => { for (const k in o) e.style.setProperty(k, o[k], "important"); };
+    imp(w, { position: "fixed", inset: "0", "pointer-events": "none", "z-index": "2147483000", overflow: "hidden", display: "block", visibility: "visible", opacity: "1" });
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 4; c++) { const t = document.createElement("span"); t.textContent = wmText;
+      imp(t, { position: "absolute", top: (r * 13 - 4) + "%", left: (c * 30 - 12 + (r % 2) * 14) + "%", transform: "rotate(-28deg)", "white-space": "nowrap", font: "600 13px/1 Arial, sans-serif",
+        color: "rgba(110,110,110,.17)", display: "block", visibility: "visible", "user-select": "none" }); w.append(t); }
+    document.body.append(w);
+  }
+  async function auditorMark() {
+    const { data: aud, error } = await sb.rpc("core_is_auditor"); if (error || !aud) { wmText = ""; const o = document.getElementById("akf-wm"); if (o) o.remove(); return; }
+    const { data: until } = await sb.rpc("auditor_my_until").then(x => x, () => ({ data: null }));
+    wmText = (me ? me.email : "auditor") + " · View only · " + new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) + (until ? " · access until " + until : "");
+    wmDraw(); if (!auditorMark.on) { auditorMark.on = true; new MutationObserver(wmDraw).observe(document.documentElement, { childList: true, subtree: true }); }
+  }
   async function loadOther() {
     const { data: r, error } = await sb.from("core_other_values").select("list,value").order("value").limit(5000);
     if (error) return;                                              // before 055 is applied: no saved words, the portals work as before
@@ -857,6 +878,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     load().catch(() => {});
     loadInbox().catch(() => {});
     loadOther().catch(() => {});
+    auditorMark().catch(() => {});
     if (!saved && canPush && Notification.permission === "granted") { saved = true; subscribe().catch(() => { saved = false; }); }
   }
   // every 5 s until someone signs in, then every 2 minutes (only while the page is on screen)
