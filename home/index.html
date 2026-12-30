@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by tools/csp-hash.js (inline scripts by hash). Fonts, the background library and images are all served from this site. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-n7ucOH3a41gsg6uCsP7s7BuCcJz7OBN3PTknNbhS51I='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-k+zdwyYbYR3sAZJ2+6NUOdxjpko4Ho8LqZGp1/+SFWQ=' 'sha256-rqyzAZB4XDMUt9lwGbObZfmmRN7cVdilYdQJEebMyHk='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'self'; worker-src 'self'; manifest-src 'none'; media-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
 <meta name="robots" content="noindex, nofollow">
@@ -2154,7 +2154,8 @@ const Live = {
     if (!t.error) window.requestIdleCallback ? requestIdleCallback(() => TaskPanel.warm(), { timeout: 4000 }) : setTimeout(() => TaskPanel.warm(), 1500);   // when the page is idle
     // repaint only when something changed and nobody is working in the lists (keeps focus and scroll)
     const busy = document.activeElement?.closest?.('.live-grid');
-    if (this.me && Router.parse().id === 'home' && JSON.stringify([this.today, this.todayErr, this.day]) !== before && !busy) Router.render(false);
+    if (JSON.stringify([this.today, this.todayErr, this.day]) !== before) this.unpainted = true;   // held back while busy: paint at the next look, or the card of a finished step stays (AKF-MR-2026-0036)
+    if (this.me && Router.parse().id === 'home' && this.unpainted && !busy) { this.unpainted = false; Router.render(false); }
     this.timer = setTimeout(() => this.loadToday(), 120000);
   },
   // Steps the bell has and core_my_today() has not (asked 2026-12-15): task reviews and approvals, engagement requests,
@@ -3601,7 +3602,8 @@ document.addEventListener('click', e => {   // before the page's own click handl
   if (!m) return;
   e.preventDefault(); e.stopPropagation(); TaskPanel.open(m[1], m[2]);
 }, true);
-addEventListener('pageshow', e => { if (e.persisted && Live.me) Live.loadToday(); });   // Back button from a portal: fresh lists
+addEventListener('pageshow', e => { if (e.persisted && Live.me) Live.loadToday(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Live.me) Live.loadToday(); });   // back from a portal in another tab   // Back button from a portal: fresh lists
 const Router = {
   page: null, token: 0, first: true,
   parse() {
@@ -4728,17 +4730,17 @@ const App = {
         const [m, q] = await Promise.all([sb.rpc('portal_me'), rows().select('data').eq('collection', 'requests').eq('id', id).maybeSingle()]);
         if (m.error || q.error) return back(Live.fail('Not saved', m.error || q.error));
         const me = m.data, r = q.data && q.data.data, n = Live.reqNext(r);
-        if (!me || !me._id || !n) return back('Please open the request to do this step.');
+        if (!me || !me._id || !n) { Live.loadToday(); return back('Please open the request to do this step.'); }
         const at = new Date().toISOString(), who = { by: me.name, role: me.role, uid: me._id, desig: me.designation || '' };
         const action = { budget: 'Budget approved', rec_hr: 'Recommended', rec_rm: 'Recommended', approved: 'Approved' }[n.key] || n.label || 'Approved';
         // only if the request still stands at the step that was read: two people cannot both sign it
         const u = await rows().update({ data: { ...r, stage: n.key, timeline: [...(r.timeline || []), { at, stage: n.key, action, comment: '', ...who }] } })
           .eq('collection', 'requests').eq('id', id).eq('data->>stage', r.stage).select('id');
-        if (u.error) return back(Live.fail('Not saved', u.error));
+        if (u.error) { Live.loadToday(); return back(u.error.code === '42501' ? 'Nothing to do: this step is already done, or it is not your step. Your list is being refreshed.' : Live.fail('Not saved', u.error)); }
         if (!u.data || !u.data.length) { back('This request was changed just now. Please look again.'); Live.loadToday(); return; }
         const lid = crypto.randomUUID().replace(/-/g, '').slice(0, 12);   // activity log line, as the portal writes it
         await rows().insert({ collection: 'audit', id: lid, data: { id: lid, at, doc: id, action, comment: '', dept: r.dept || '', ...who } }).then(x => x, () => 0);
-        toast(id + ': ' + action.toLowerCase() + ', sent to the next step'); Live.loadToday();
+        toast(id + ': ' + action.toLowerCase() + ', sent to the next step'); el.blur(); Live.loadToday();
       } catch (e) { back(Live.fail('Not saved', e)); }
     },
     // Approve / Recommend / Forward a vehicle request or an Assistance case. Two taps; Recommend in Fleet asks for its three checks instead.
