@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- script-src is filled in by erp/tools/build-fleet.js (and again by tools/csp-hash.js on deploy) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-J5PkIhizP6ElZ0xfsvBoWvz8lKGRPWqhk/5S3RNEtZA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-rw08S6GCcEx4wgFlz+dz+zEwkmqey8WHlYrIEc0ts4w='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <style id="no-frame">html{display:none!important}</style>
 <script>(function(){var ok=window.self===window.top;if(!ok&&window.parent===window.top&&/[?&]embed=task(&|$)/.test(location.search)){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
 <meta name="robots" content="noindex, nofollow">
@@ -2645,10 +2645,10 @@ const NAVX = [
   { sec: 'Vehicle requests' },
   { v: 'home', l: 'Dashboard', ic: 'grid', ok: () => erpCan('dashboard') },
   { v: 'new', l: 'New request', ic: 'plus', ok: () => erpCan('requests', 'add') && ME.role !== 'driver' },
-  { v: 'list', l: 'Requests', ic: 'list', ok: () => erpCan('requests') },
+  { v: 'list', l: 'Requests', ic: 'list', ok: () => erpCan('requests') && (ME.role !== 'staff' || erpCan('requests', 'export')) },   // plain staff only ask and track
   { v: 'fleet', l: 'Fleet Board', ic: 'car', ok: () => erpCan('requests', 'approve') || erpCan('fleet') },
   { v: 'chk', l: () => ME.role === 'driver' ? 'Daily Checklist' : 'Checklists', ic: 'ok', ok: () => erpCan('checklists') },
-  { v: 'dlog', l: () => ME.role === 'hod' ? 'Dept Fleet Log' : 'Usage Log', ic: 'chart', ok: () => erpCan('requests') && ME.role !== 'driver' },
+  { v: 'dlog', l: () => ME.role === 'hod' ? 'Dept Fleet Log' : 'Usage Log', ic: 'chart', ok: () => erpCan('requests') && ME.role !== 'driver' && (ME.role !== 'staff' || erpCan('trips')) },
   { v: 'track', l: 'Track a request', ic: 'track', ok: () => erpCan('requests') },
   { sec: 'Fleet operations' },
   { v: 'triplog', l: 'Driver Trip Log', ic: 'amb', ok: () => erpCan('triplog') },
