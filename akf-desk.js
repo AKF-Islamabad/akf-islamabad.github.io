@@ -841,9 +841,9 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     try { const c = JSON.parse(atob(s.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); t = Math.max(0, ...(c.amr || []).map((a) => +a.timestamp || 0)) * 1000; } catch (_) {}
     return t || Date.parse(s.user && s.user.last_sign_in_at) || 0;
   }
-  /* 085: also after 30 minutes without a click, a key or a scroll in any ERP tab of this browser (IDLE_MIN). The time of the
+  /* 085: also after 8 hours (asked 2026-12-30; it was 30 minutes) without a click, a key or a scroll in any ERP tab of this browser (IDLE_MIN). The time of the
      last use is shared between tabs; the Training ERP keeps its own. A hidden tab counts as "not used". */
-  const IDLE_MIN = 30, ACT_KEY = "akf-last-use" + (location.pathname.indexOf("/portal-staging/") === 0 ? "-staging" : "");
+  const IDLE_MIN = 480, ACT_KEY = "akf-last-use" + (location.pathname.indexOf("/portal-staging/") === 0 ? "-staging" : "");
   let actAt = 0;
   const used = () => { const n = Date.now(); if (n - actAt < 20000) return; actAt = n; try { localStorage.setItem(ACT_KEY, String(n)); } catch (e) {} };
   ["pointerdown", "keydown", "wheel", "touchstart"].forEach((ev) => window.addEventListener(ev, used, { capture: true, passive: true }));
@@ -865,7 +865,7 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
     if (!cur || signedInAt(cur) !== signedInAt(old) || !expired(cur, Date.now())) { leaving = false; return; }
     if (window.AKF_DRAFT) AKF_DRAFT.clear();
     await sb.auth.signOut({ scope: "local" }).catch(() => {}); try { ((() => { try { return location.pathname.indexOf("/portal-staging/") === 0 ? sessionStorage : undefined; } catch (e) { return undefined; } })() || localStorage).removeItem("akf-portals-auth"); } catch (_) {}
-    if (document.visibilityState === "visible") alert("You have been signed out (sign-ins end at 6 PM, after 10 hours, and after 30 minutes without use). Please sign in again.");
+    if (document.visibilityState === "visible") alert("You have been signed out (sign-ins end at 6 PM, after 10 hours, and after 8 hours without use). Please sign in again.");
     location.href = BASE;
   }
   async function checkExpiry() {
@@ -895,4 +895,22 @@ window.AKF_shrinkImage = async function (file, maxSide = 1600, quality = 0.75, l
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
   addEventListener("pageshow", e => { if (e.persisted) tick().catch(() => {}); });   // back from a portal with the Back button: what was done there leaves the bell at once
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
+
+/* Skeleton while a page first loads: grey blocks in the shape of a page behind the loading card of every portal.
+   First load only: a later "Saving…" keeps the real page visible (html.akf-loaded switches the blocks off).
+   shortcut: a sign-in form shown before the data load also counts as the first load; then there is only the card, as before. */
+(function () {
+  const st = document.createElement("style"), k = "linear-gradient(rgba(120,135,160,.22),rgba(120,135,160,.22)) ";
+  st.textContent = 'html:not(.akf-loaded) #ak-loader.on::before,.ak-loader.boot::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:' +
+    [k + "0 0/100% 56px", k + "24px 84px/min(40%,300px) 26px", k + "left 24px top 134px/30% 104px", k + "center top 134px/30% 104px", k + "right 24px top 134px/30% 104px"]
+      .concat([262, 318, 374, 430, 486, 542].map(y => k + "24px " + y + "px/calc(100% - 48px) 42px")).map(x => x + " no-repeat").join(",") +
+    ';animation:akf-skel 1.2s ease-in-out infinite alternate}@keyframes akf-skel{from{opacity:.5}to{opacity:1}}' +
+    '@media (prefers-reduced-motion:reduce){#ak-loader::before,.ak-loader::before{animation:none!important}}';
+  document.head.appendChild(st);
+  let seen = false;
+  const done = () => { document.documentElement.classList.add("akf-loaded"); mo.disconnect(); };
+  const mo = new MutationObserver(() => { const l = document.getElementById("ak-loader"), on = !!(l && l.classList.contains("on")); if (on) seen = true; else if (seen) done(); });
+  mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+  setTimeout(done, 60000);
 })();

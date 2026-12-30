@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- Donor Management — one of the Alkhidmat Foundation Islamabad portals. Built by erp/tools/build-donor.js from erp/src/donor-app.html.
      Scripts allowed: this page's own (by hash, refreshed by tools/csp-hash.js on deploy), config.js, ../akf-gate.js and pinned supabase-js. Data only to Supabase. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-yJWFsQdVUvQBd+KRoo5dJIz4MCdhyfy5sNzMFmoWIZw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-Ovsc7wZc/kr+SZM6+f5RJiXPE+JkAT02qS624mh6cBQ=' 'sha256-UWB7aUr3Arx61sdYNTNfdmBEmpw1nDt4LZ+OGL6TICM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; font-src 'self'; media-src 'none'; form-action 'none'; base-uri 'self'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'">
 <meta name="referrer" content="no-referrer">
 <style id="no-frame">html{display:none!important}</style>
 <script>if(window.self===window.top){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);}else{try{window.top.location=window.self.location;}catch(e){}}</script>
@@ -1613,7 +1613,7 @@ function newStore(orgName) {
   return {
     v: 1, createdAt: new Date().toISOString(),
     org: Object.assign({ name: orgName || 'Alkhidmat Foundation Islamabad', footer: 'JazakAllah Khair for your generous contribution. Zakat funds are kept in a restricted account and spent only on eligible beneficiaries.' }, RECEIPT_DEFAULTS),
-    settings: { idleMin: 30, autoShare: true, autoDownload: true, autoServer: false, serverUrl: '', reminderDays: 3, templates: Object.assign({}, DEFAULT_TEMPLATES) },
+    settings: { idleMin: 480, autoShare: true, autoDownload: true, autoServer: false, serverUrl: '', reminderDays: 3, templates: Object.assign({}, DEFAULT_TEMPLATES) },
     pledges: [], messages: [], signatories: [], signatures: {}, corrections: [], stock: [], cases: [],
     seq: { donor: 0, donation: 0 },
     receiptKey: b64(rand(32)),
@@ -1621,8 +1621,9 @@ function newStore(orgName) {
   };
 }
 function migrate(st) {
-  st.settings = Object.assign({ idleMin: 30, autoShare: true, autoDownload: true, autoServer: false, serverUrl: '', reminderDays: 3 }, st.settings || {});
-  if (!st.settings.idle30) { st.settings.idleMin = Math.max(st.settings.idleMin || 0, 30); st.settings.idle30 = true; }   // one time: the idle sign-out moves from 10 to 30 minutes (asked 2026-11-11)
+  st.settings = Object.assign({ idleMin: 480, autoShare: true, autoDownload: true, autoServer: false, serverUrl: '', reminderDays: 3 }, st.settings || {});
+  if (!st.settings.idle30) { st.settings.idleMin = Math.max(st.settings.idleMin || 0, 30); st.settings.idle30 = true; }
+  if (!st.settings.idle480) { st.settings.idleMin = 480; st.settings.idle480 = true; }   // one time: the idle sign-out moves to 8 hours (asked 2026-12-30)   // one time: the idle sign-out moves from 10 to 30 minutes (asked 2026-11-11)
   st.settings.templates = Object.assign({}, DEFAULT_TEMPLATES, st.settings.templates || {});
   if (st.settings.templates.ack === ACK_V7) st.settings.templates.ack = DEFAULT_TEMPLATES.ack;
   ['pledges', 'messages', 'signatories', 'corrections', 'stock', 'cases'].forEach(k => { if (!Array.isArray(st[k])) st[k] = []; });
@@ -2018,7 +2019,7 @@ async function quickStart() {
   const btn = $('#quick-start'); busy(btn, true, 'Creating encrypted test portal…');
   try {
     DEK = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
-    S = newStore('Alkhidmat Foundation Islamabad'); S.settings.testMode = true; S.settings.idleMin = 30;
+    S = newStore('Alkhidmat Foundation Islamabad'); S.settings.testMode = true; S.settings.idleMin = 480;
     USERS = [];
     let i = 0;
     for (const [em, nm, rl, des] of DEMO_STAFF) {
@@ -2096,10 +2097,10 @@ function startTicker() {
   clearInterval(tick); lastActivity = Date.now();
   tick = setInterval(() => {
     if (!ME) return;
-    const idleMs = (S.settings.idleMin || 30) * 60000;
+    const idleMs = (S.settings.idleMin || 480) * 60000;
     const left = Math.max(0, idleMs - (Date.now() - lastActivity));
     const s = Math.ceil(left / 1000);
-    $('#session-left').textContent = `${Math.floor(s / 60)}:${pad(s % 60, 2)}`;
+    $('#session-left').textContent = s >= 3600 ? `${Math.floor(s / 3600)} h ${pad(Math.floor(s % 3600 / 60), 2)} m` : `${Math.floor(s / 60)}:${pad(s % 60, 2)}`;
     $('#session-chip').classList.toggle('warn', s <= 60);
     if (s <= 60 && s > 0) { idleWarned = true; $('#idle-warn').classList.remove('hidden'); $('#idle-sec').textContent = s; }
     if (left <= 0) logout('You were signed out after a period of inactivity to protect donor data.');
@@ -4625,7 +4626,7 @@ VIEWS.settings = {
         <div class="field"><label for="so-tw">Twitter</label><input class="input" id="so-tw" name="twitter" maxlength="80" value="${esc(o.twitter)}"></div>
         <div class="field"><label for="so-web">Website</label><input class="input" id="so-web" name="web" maxlength="80" value="${esc(o.web)}"></div>
         <div class="field"><label for="so-ntn">NTN (printed in the receipt footer)</label><input class="input" id="so-ntn" name="ntn" maxlength="30" value="${esc(o.ntn)}"></div>
-        <div class="field"><label for="so-idle">Auto sign-out after inactivity (minutes)</label><input class="input" id="so-idle" name="idle" type="number" min="2" max="60" value="${esc(S.settings.idleMin)}"><div class="err" data-err="idle"></div></div>
+        <div class="field"><label for="so-idle">Auto sign-out after inactivity (minutes)</label><input class="input" id="so-idle" name="idle" type="number" min="2" max="480" value="${esc(S.settings.idleMin)}"><div class="err" data-err="idle"></div></div>
         <div class="field span-2"><label for="so-foot">Thank-you message (WhatsApp / e-mail)</label><textarea class="textarea" id="so-foot" name="footer" maxlength="300">${esc(o.footer)}</textarea></div>
         <div class="span-2"><h4 class="sec-title" style="margin-top:4px">Receipt delivery on submit (defaults)</h4>
           <label class="check"><input type="checkbox" name="autoShare" ${S.settings.autoShare ? 'checked' : ''}><span>Open the share sheet with the PDF attached (WhatsApp / Gmail / Outlook)</span></label>
@@ -4669,7 +4670,7 @@ VIEWS.settings = {
       let bad = false;
       if (v('name').length < 3) { setErr(f, 'name', 'Name is required.'); bad = true; }
       if (v('email') && !validEmail(v('email'))) { setErr(f, 'email', 'Enter a valid email.'); bad = true; }
-      if (!(idle >= 2 && idle <= 60)) { setErr(f, 'idle', 'Choose between 2 and 60 minutes.'); bad = true; }
+      if (!(idle >= 2 && idle <= 480)) { setErr(f, 'idle', 'Choose between 2 and 480 minutes (8 hours).'); bad = true; }
       if (v('email2') && !validEmail(v('email2'))) { setErr(f, 'email2', 'Enter a valid email.'); bad = true; }
       const srv = f.serverUrl ? v('serverUrl') : '', autoSrv = !!(f.autoServer && f.autoServer.checked);
       if (srv && !/^https:\/\/[^\s"'<>]+$/i.test(srv)) { setErr(f, 'serverUrl', 'Must be an https:// address.'); bad = true; }
@@ -4752,7 +4753,7 @@ async function goLive() {
     else { const tmp = genPassword(12); u.cred = await wrapDEK(DEK, tmp); u.mustChange = true; issued.push([u, tmp]); }
     delete u.testLogin; u.pwChangedAt = Date.now();
   }
-  saveUsers(); meta.set({}); S.settings.testMode = false; S.settings.idleMin = Math.min(S.settings.idleMin || 30, 30);
+  saveUsers(); meta.set({}); S.settings.testMode = false; S.settings.idleMin = Math.min(S.settings.idleMin || 480, 480);
   await audit('GO_LIVE', ME.email, `Testing mode switched off; ${issued.length} one-time password(s) issued`); await persist();
   buildChrome(); render();
   openModal({ title: 'Portal is live', size: 'sm', body: `<div class="alert alert-success">${ic('check')}<span>Passwords are now required. Give each person their one-time password in person or by phone. It is shown <b>only once</b>.</span></div>

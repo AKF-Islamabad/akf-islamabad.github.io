@@ -6,7 +6,7 @@
 <title>Jazba · Alkhidmat Foundation Islamabad</title>
 <meta name="description" content="One sign-in for every Alkhidmat Foundation Islamabad portal">
 <!-- Scripts only from this site (by hash), config.js and pinned CDN files; data only to Supabase. Run: node tools/csp-hash.js erp/home/index.html -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-a4jJ8HAzkOgiltUyAdn4emIpVTxTir6keTzCG6KPHAI=' 'sha256-lp+QiY9woRIyHE+s9e8IDeHVI0gYFijsA+5YMl1AYaI='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-a4jJ8HAzkOgiltUyAdn4emIpVTxTir6keTzCG6KPHAI=' 'sha256-gS0rpve1Cj0HOSPCtBMnJQO1jcz1zNDiTOxn25ACIPo='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style id="no-frame">html{display:none!important}</style>
 <script>(function(){var em=/[?&]embed=admin(&|$)/.test(location.search),ok=window.self===window.top;if(!ok&&em){try{ok=window.parent.location.origin===location.origin;}catch(e){ok=false;}}if(ok){var nf=document.getElementById("no-frame");nf.parentNode.removeChild(nf);if(em&&window.self!==window.top){window.AKF_EMBED=true;document.documentElement.classList.add("embed");window.AKF_NOTIFY=function(){};window.AKF_ASSISTANT=function(){};}}else{try{window.top.location=window.self.location;}catch(e){}}})();</script>
@@ -1925,9 +1925,20 @@ function usageMeter() {
 
 function activity() {
   const rows = S.admin.audit;
-  return el("section", { style: "padding-bottom:40px;display:grid;gap:16px" }, accessReview(), usageMeter(), el("p", { class: "small muted", text: "The last 200 changes to people, access and portals. This record cannot be edited. Above 80% on a meter, archive old files or move to the Pro plan." }),
+  const line = a => el("tr", {}, el("td", { class: "small", text: fmt(a.at) }), el("td", { class: "small", text: a.actor_email || "system" }), el("td", { text: a.action }), el("td", { class: "small muted", text: a.target }));
+  const body = el("tbody", {}, rows.length ? rows.map(line) : el("tr", {}, el("td", { colspan: 4, class: "empty", text: "No activity yet." })));
+  // older entries come 200 at a time; the button goes away when the start of the record is reached
+  const more = S.admin.auditEnd || rows.length < 200 ? null : el("div", { style: "text-align:center" }, el("button", { class: "btn ghost sm", type: "button", text: "Show older", onclick: async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const older = await q(sb.from("core_audit").select("at,actor_email,module,action,target").order("at", { ascending: false }).lt("at", rows[rows.length - 1].at).limit(200));
+      rows.push(...older); body.append(...older.map(line)); b.disabled = false;
+      if (older.length < 200) { S.admin.auditEnd = true; b.parentNode.remove(); }
+    } catch (err) { b.disabled = false; fail(err, "Older changes could not be loaded"); }
+  } }));
+  return el("section", { style: "padding-bottom:40px;display:grid;gap:16px" }, accessReview(), usageMeter(), el("p", { class: "small muted", text: "Changes to people, access and portals, newest first, 200 at a time. This record cannot be edited. Above 80% on a meter, archive old files or move to the Pro plan." }),
     el("div", { class: "card tblwrap" }, el("table", {}, el("thead", {}, el("tr", {}, ["When", "Who", "What", "About"].map(t => el("th", { text: t })))),
-      el("tbody", {}, rows.length ? rows.map(a => el("tr", {}, el("td", { class: "small", text: fmt(a.at) }), el("td", { class: "small", text: a.actor_email || "system" }), el("td", { text: a.action }), el("td", { class: "small muted", text: a.target }))) : el("tr", {}, el("td", { colspan: 4, class: "empty", text: "No activity yet." }))))));
+      body)), more);
 }
 
 /* access review (every 3 months): Super Admins and their two-step status, approvers, people not seen for 90 days */
