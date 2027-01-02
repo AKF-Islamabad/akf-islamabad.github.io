@@ -7,7 +7,7 @@
 <style>.side-home{display:block;font-size:11px;font-weight:700;color:var(--brand-2);text-decoration:none;margin-top:2px}</style>
 <!-- Content-Security-Policy: the page may only load code from itself and jsDelivr, and may only send data to Supabase and
      (when the AI assistant is switched to Gemini) Google's Gemini API. An injected script could not post data anywhere else. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-qzvcbNfUEPRXq6xjYPOqcmJViopH2ku5CYjjto0EXfw='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/ https://cdn.jsdelivr.net/npm/xlsx@0.18.5/ https://cdn.jsdelivr.net/npm/jsqr@1.4.0/ https://cdn.jsdelivr.net/npm/chart.js@4.4.1/ 'sha256-YY0FEWeSn7E9x/YkHgbdMk0HqxQAC7iSSl84A+JX0+M=' 'sha256-dGtsQ78YcNPCbsSZ1VSOj3UVGjkiqdTH4JJg2AXeYSo=' 'sha256-n191IR93lvOKaVt6fBF+MhjV+1pyqBUhuL8dj2cLt1I=' 'sha256-/HA6Go7UAGNfHYZ36yXfyyM5Venq86EAL3ZeM4w4HTg=' 'sha256-bXgnYYSlxX1Icc+kz3o8JTQA0M1yNG2yGoF0+Z7/Bas='; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co; connect-src 'self' data: blob: https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; media-src 'self' blob: mediastream:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="stylesheet" href="../fonts/manrope.css">
 <link rel="icon" href="../icon.jpg">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -6444,11 +6444,11 @@ function Reports({state,user,A,openReq,openDoc}){
   const sections=r==="admin_officer"?[["proc","Procurement"],["vend","Vendors & RFQ"],["store","Store"]]:r==="store_officer"?[["store","Store"]]:[["proc","Procurement"],["vend","Vendors & RFQ"],["store","Store"]];
   if(SB_MODE&&["president","manager_hr"].includes(r)) sections.push(["aud","Auditor Activity Log"]);   // 080: only these two roles (the database refuses everyone else)
   const [sec,setSec]=useState(sections[0][0]);
-  const blankF={from:"",to:"",dept:"all",status:"all",vendor:"all",cat:"all",store:"all",month:"",docType:"all"};
+  const blankF={from:"",to:"",dept:"all",status:"all",vendor:"all",cat:"all",store:"all",month:"",docType:"all",type:"all"};
   const [f,setF]=useState(blankF); const set=(k,v)=>setF(x=>({...x,[k]:x[k]===v?blankF[k]:v}));
   const inRange=iso=>{ if(!iso) return true; const d=iso.slice(0,10); if(f.from&&d<f.from) return false; if(f.to&&d>f.to) return false; if(f.month&&monthKey(iso)!==f.month) return false; return true; };
   const deptOf=rid=>(state.requests.find(x=>x.id===rid)||{}).dept;
-  const allReqs=visibleRequests(user,state.requests).filter(x=>inScope(user,x));
+  const allReqs=visibleRequests(user,state.requests).filter(x=>inScope(user,x)&&(sec!=="proc"||f.type==="all"||x.type===f.type));   // Type filter: Procurement section only
   const statusOf=x=>x.status!=="active"?"Rejected / cancelled":x.stage==="closed"?"Completed":"In progress";
   const reqs=allReqs.filter(x=>inRange(x.createdAt)&&(f.dept==="all"||x.dept===f.dept)&&(f.status==="all"||statusOf(x)===f.status));
   const pos=state.pos.filter(p=>inRange(p.at)&&(f.dept==="all"||deptOf(p.requestId)===f.dept)&&(f.vendor==="all"||p.vendorId===f.vendor));
@@ -6501,6 +6501,7 @@ function Reports({state,user,A,openReq,openDoc}){
       <div class="row wrap">${!user.auditor&&html`<button class="btn btn-ghost" onClick=${dlXLSX}><${Icon} name="download"/>Excel</button><button class="btn btn-ghost" onClick=${dlCSV}><${Icon} name="download"/>CSV</button>`}<button class="btn btn-ghost" onClick=${printOpenArea}><${Icon} name="print"/>Print report</button></div></div>
     <div class="card"><div class="card-b"><div class="toolbar filters">
       <${Field} label="From"><input class="input" type="date" value=${f.from} onInput=${e=>setF(x=>({...x,from:e.target.value}))}/><//><${Field} label="To"><input class="input" type="date" value=${f.to} onInput=${e=>setF(x=>({...x,to:e.target.value}))}/><//>
+      <${Field} label="Month"><select class="select" value=${f.month} onChange=${e=>setF(x=>({...x,month:e.target.value}))}><option value="">All months</option>${[...months].reverse().map(k=>html`<option value=${k}>${mLabel(k)}</option>`)}</select><//>${sec==="proc"&&html`<${Field} label="Type">${sel("type",[["procurement","Procurement"],["store","Store"]],"All types")}<//>`}
       ${sec!=="store"&&html`<${Field} label="Department">${sel("dept",depts.map(d=>[d,d]),"All departments")}<//><${Field} label="Status">${sel("status",[["Completed","Completed"],["In progress","In progress"],["Rejected / cancelled","Rejected / cancelled"]],"All statuses")}<//>`}
       ${sec==="vend"&&html`<${Field} label="Vendor">${sel("vendor",state.vendors.map(v=>[v.id,v.name]),"All vendors")}<//>`}
       ${sec==="store"&&html`<${Field} label="Store">${sel("store",stores.map(s=>[s,s]),"All stores")}<//><${Field} label="Category">${sel("cat",[...new Set(state.stock.map(s=>s.category))].map(c=>[c,c]),"All categories")}<//><${Field} label="Document">${sel("docType",[...new Set(state.docs.map(d=>d.type))].map(t=>[t,t]),"All documents")}<//>`}
@@ -7261,7 +7262,7 @@ function App(){
         <button class="me" title="My signature & profile" onClick=${()=>setSignOpen(true)}><span class="avatar">${initials(user.name)}</span><span class="me-t"><b>${user.name}</b><span>${user.designation||(user.role==="super"?"Super Admin":"")}</span></span></button>
         <button class="iconbtn" aria-label="Sign out" title="Sign out" onClick=${logout} style="display:none" id="mobile-logout"><${Icon} name="logout"/></button>
       </header>
-      <main class="content"><div class="page-body"><div class="print-only"><${DocHeader} title=${titles[activeTab][0]} sub=${`${titles[activeTab][1]} · printed ${fmtDT(nowISO())} by ${user.name}`}/></div>${state.partial&&["dashboard","approvals","procurement","store","tasks"].includes(activeTab)&&html`<div class="xs muted" style="margin:0 0 10px">Showing open items and the last 3 months, so the portal opens fast. <button class="btn btn-ghost btn-sm" onClick=${loadOlder}>Show older records</button></div>`}${h(page,{key:activeTab,state,user,A,openReq,openDoc,setTab,readOnly,me:user,focusItem:modal&&modal.kind==="stock"?null:null,taskOpen,setTaskOpen,onView:setTaskView})}</div>
+      <main class="content"><div class="page-body"><div class="print-only"><${DocHeader} title=${titles[activeTab][0]} sub=${`${titles[activeTab][1]} · printed ${fmtDT(nowISO())} by ${user.name}`}/></div>${state.partial&&["dashboard","approvals","procurement","store","tasks","reports"].includes(activeTab)&&html`<div class="xs muted" style="margin:0 0 10px">Showing open items and the last 3 months, so the portal opens fast. <button class="btn btn-ghost btn-sm" onClick=${loadOlder}>Show older records</button></div>`}${h(page,{key:activeTab,state,user,A,openReq,openDoc,setTab,readOnly,me:user,focusItem:modal&&modal.kind==="stock"?null:null,taskOpen,setTaskOpen,onView:setTaskView})}</div>
         <footer class="xs faint" style="text-align:center;padding-top:20px">Alkhidmat Foundation Islamabad Region · Procurement to Store · every step logged · signed in as ${user.username} · build ${BUILD} · <button class="xs" style="color:var(--brand-2);font-weight:700" onClick=${logout}>sign out</button></footer></main>
     </div>
     <nav class="mobilenav">${(tp?navItems.filter(t=>/^tv:(home|board|events|planner)$/.test(t.id)).concat(navItems.filter(t=>!/^tv:/.test(t.id))):navItems).map(t=>html`<button class=${t.on?"active":""} onClick=${t.go}><${Icon} name=${t.icon} cls="icon-lg icon"/>${t.id==="tasksettings"?"Settings":t.label.split(" ")[0]}${t.count?html`<span class="count">${t.count}</span>`:""}</button>`)}</nav>
@@ -9039,7 +9040,7 @@ function VendorPO({token}){
 }
 
 /* Any unexpected error is shown as a red message, so a failure is never silent ("button does nothing"). */
-const BUILD="2026-12-29 procurement";
+const BUILD="2027-01-02 procurement";
 (()=>{ let last=0;
   /* a browser notice that is no fault of the portal (a size-watcher that needs a second pass, a browser add-on's script): console only, no red message */
   const harmless=m=>/^(ResizeObserver loop|Script error\.?$)/.test(String(m||""));
